@@ -100,6 +100,24 @@ continues processing after a client disconnects. Restarting it clears its jobs.
 
 Then set Settings to `http://localhost:8765` (simulator) or your Mac's address, e.g. `http://192.168.1.20:8765` (iPhone, allow local network access when asked), with token `stub-token`.
 
+## Upload to TestFlight
+
+TestFlight needs a paid Apple Developer Program account and a signed, archived build, so it is not part of the free-Personal-Team flow above. The **TestFlight** workflow (`.github/workflows/release.yml`) archives the Release configuration and uploads it to App Store Connect automatically; run it from the Actions tab or by pushing a tag like `v1.0.0`.
+
+One-time setup:
+
+1. In App Store Connect: **Users and Access > Integrations > App Store Connect API** — create a key with *Developer* access and note the key ID and issuer ID.
+2. Create an **App Store Connect** app record for bundle ID `com.lidarscanner.app` (change it in `project.yml` first if it is not registered to your team, then run `xcodegen generate`).
+3. Export your **Apple Distribution certificate** (with its private key) as a `.p12` file.
+4. Add these repository secrets (**Settings > Secrets and variables > Actions**):
+   - `APPLE_TEAM_ID` — your 10-character Team ID (Membership page).
+   - `BUILD_CERTIFICATE_P12_BASE64` — the `.p12` file, base64-encoded (`base64 -i cert.p12 | pbcopy`).
+   - `BUILD_CERTIFICATE_PASSWORD` — the password you set when exporting the `.p12`.
+   - `APP_STORE_CONNECT_KEY_ID` and `APP_STORE_CONNECT_ISSUER_ID` — from the API key.
+   - `APP_STORE_CONNECT_API_KEY_P8_BASE64` — the `.p8` key file, base64-encoded.
+
+The workflow installs the certificate in an ephemeral keychain, archives with `DEVELOPMENT_TEAM` passed on the command line (so no team ID is committed), and uploads with `ExportOptions.plist` (`app-store-connect`, automatic signing). After the upload, builds appear under **TestFlight** in App Store Connect within a few minutes; add testers there. `ITSAppUsesNonExemptEncryption` is already `false` in `Info.plist`, so no export-compliance answer is needed per build. Bump `MARKETING_VERSION` / `CURRENT_PROJECT_VERSION` in `project.yml` (then `xcodegen generate`) for each release.
+
 ## Development
 
 The Xcode project is generated from `project.yml` with [XcodeGen](https://github.com/yonaskolb/XcodeGen); after changing `project.yml`, run `xcodegen generate` and commit the updated project.
