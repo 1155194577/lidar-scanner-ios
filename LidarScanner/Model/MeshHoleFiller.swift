@@ -16,7 +16,10 @@ enum MeshHoleFiller {
     }
 
     static func fill(positions: [SIMD3<Float>], triangles rawTriangles: [(Int, Int, Int)]) -> Result {
-        let triangles = rawTriangles.filter { min($0.0, $0.1, $0.2) >= 0 && max($0.0, $0.1, $0.2) < positions.count }
+        let triangles = rawTriangles.filter { i, j, k in
+            min(i, j, k) >= 0 && max(i, j, k) < positions.count &&
+                isFinite(positions[i]) && isFinite(positions[j]) && isFinite(positions[k])
+        }
         guard !triangles.isEmpty else { return Result(positions: positions, triangles: [], filledLoopCount: 0) }
 
         var lower = SIMD3<Float>(repeating: .greatestFiniteMagnitude)
@@ -27,12 +30,14 @@ enum MeshHoleFiller {
                 upper = simd_max(upper, positions[index])
             }
         }
-        let diagonal = simd_distance(lower, upper)
+        let origin = SIMD3<Double>(lower)
+        let diagonal = simd_distance(origin, SIMD3<Double>(upper))
         let cell = max(diagonal * 1e-5, 1e-7)
-        var welded: [SIMD3<Int32>: Int] = [:]
+        var welded: [SIMD3<Double>: Int] = [:]
         var weldedPositions: [SIMD3<Float>] = []
         let remap = positions.map { point -> Int in
-            let key = SIMD3<Int32>((point / cell).rounded(.toNearestOrAwayFromZero))
+            guard isFinite(point) else { return -1 }
+            let key = ((SIMD3<Double>(point) - origin) / cell).rounded(.toNearestOrAwayFromZero)
             if let id = welded[key] { return id }
             welded[key] = weldedPositions.count
             weldedPositions.append(point)
@@ -40,11 +45,16 @@ enum MeshHoleFiller {
         }
 
         struct Edge: Hashable { let a: Int, b: Int }
+        var originalTriangles: [(Int, Int, Int)] = []
+        originalTriangles.reserveCapacity(triangles.count)
         var uses: [Edge: Int] = [:]
         var fillEdges: [Edge: (from: Int, to: Int)] = [:]
         for (i, j, k) in triangles {
             let a = remap[i], b = remap[j], c = remap[k]
-            guard a != b, b != c, a != c else { continue }
+            let cross = simd_cross(weldedPositions[b] - weldedPositions[a], weldedPositions[c] - weldedPositions[a])
+            let area = simd_length_squared(cross)
+            guard area.isFinite, area > 0 else { continue }
+            originalTriangles.append((a, b, c))
             for (u, v) in [(a, b), (b, c), (c, a)] {
                 let key = Edge(a: min(u, v), b: max(u, v))
                 uses[key, default: 0] += 1
@@ -80,8 +90,12 @@ enum MeshHoleFiller {
             filledLoopCount += 1
         }
 
-        return Result(positions: weldedPositions, triangles: triangles.map { (remap[$0.0], remap[$0.1], remap[$0.2]) } + newTriangles,
+        return Result(positions: weldedPositions, triangles: originalTriangles + newTriangles,
                       filledLoopCount: filledLoopCount)
+    }
+
+    private static func isFinite(_ point: SIMD3<Float>) -> Bool {
+        point.x.isFinite && point.y.isFinite && point.z.isFinite
     }
 
     private static func fillLoop(_ loop: [Int], positions: inout [SIMD3<Float>], into triangles: inout [(Int, Int, Int)]) {
@@ -186,7 +200,7 @@ enum MeshHoleFiller {
         return !(hasNegative && hasPositive)
     }
 
-    /// Loads a saved scan, fills its boundary loops and writes the closed mesh as an STL
+    /// Loads a saved scan, fills its boundary loops and writes the result as an STL
     /// (millimetres, Z-up), ready for a slicer. The original USDZ is not modified.
     @MainActor
     static func exportFilledSTL(from source: URL) async throws -> STLFile {
@@ -212,7 +226,7 @@ enum MeshHoleFiller {
                 }
             }
             let result = fill(positions: positions, triangles: triangles)
-            try writeSTL(result, filename: filename)
+            return try writeSTL(result, filename: filename)
         }.value
     }
 

@@ -1,4 +1,5 @@
 import XCTest
+import simd
 @testable import LidarScanner
 
 final class MeshHoleFillerTests: XCTestCase {
@@ -28,6 +29,19 @@ final class MeshHoleFillerTests: XCTestCase {
 
         XCTAssertEqual(result.filledLoopCount, 0)
         XCTAssertEqual(result.triangles.count, triangles.count)
+        XCTAssertTrue(Self.isClosed(result))
+    }
+
+    func testFillClosesTranslatedMeshWithInvalidVerticesAndFaces() {
+        let (positions, triangles) = Self.cubeWithoutTopFace()
+        let translated = positions.map { $0 + SIMD3<Float>(100_000, 0, 0) }
+        let result = MeshHoleFiller.fill(
+            positions: translated + [SIMD3(.nan, 0, 0), (translated[3] + translated[7]) / 2],
+            triangles: triangles + [(3, 7, 8), (3, 7, 9)]
+        )
+
+        XCTAssertEqual(result.filledLoopCount, 1)
+        XCTAssertEqual(result.triangles.count, 12)
         XCTAssertTrue(Self.isClosed(result))
     }
 
@@ -104,12 +118,14 @@ final class MeshHoleFillerTests: XCTestCase {
     }
 
     func testExportFilledSTLClosesSampleAndKeepsClosedSampleUnchanged() async throws {
-        let source = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "ExportSample", withExtension: "usdz"))
-        let file = try await MeshHoleFiller.exportFilledSTL(from: source)
-        defer { try? FileManager.default.removeItem(at: file.url) }
-        XCTAssertEqual(file.url.lastPathComponent, "ExportSample (filled).stl")
-        let stl = try Data(contentsOf: file.url)
-        XCTAssertEqual(stl.count, 84 + 4 * 50, "the closed sample box has no holes to fill")
+        for (name, originalTriangleCount) in [("OpenBox", 10), ("ClosedBox", 12)] {
+            let source = try XCTUnwrap(Bundle(for: Self.self).url(forResource: name, withExtension: "usdz"))
+            let original = try await STLExporter.export(source)
+            let file = try await MeshHoleFiller.exportFilledSTL(from: source)
+            XCTAssertEqual(file.url.lastPathComponent, "\(name) (filled).stl")
+            XCTAssertEqual(try Data(contentsOf: original.url).count, 84 + originalTriangleCount * 50)
+            XCTAssertEqual(try Data(contentsOf: file.url).count, 84 + 12 * 50, name)
+        }
     }
 
     private static func cube() -> ([SIMD3<Float>], [(Int, Int, Int)]) {
@@ -130,8 +146,8 @@ final class MeshHoleFillerTests: XCTestCase {
 
     private static func cubeWithoutTopFace() -> ([SIMD3<Float>], [(Int, Int, Int)]) {
         let (positions, triangles) = cube()
-        return (positions, triangles.filter { triangle in
-            triangle.contains { positions[$0].y < 1 }
+        return (positions, triangles.filter { i, j, k in
+            [i, j, k].contains { positions[$0].y < 1 }
         })
     }
 
