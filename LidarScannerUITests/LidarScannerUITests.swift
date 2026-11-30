@@ -174,6 +174,28 @@ final class LidarScannerUITests: XCTestCase {
         XCTAssertEqual(app.staticTexts["scanCount"].label, "1")
     }
 
+    func testDeleteScanFromDetail() {
+        let app = launch(["-UITestSeedSampleScans"])
+        XCTAssertEqual(app.staticTexts["scanCount"].label, "2")
+        openMyScans(in: app)
+
+        let roomScan = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'scan-Room '")).firstMatch
+        XCTAssertTrue(roomScan.waitForExistence(timeout: 5))
+        roomScan.tap()
+
+        let deleteButton = app.buttons["deleteScanButton"]
+        XCTAssertTrue(deleteButton.waitForExistence(timeout: 5))
+        deleteButton.tap()
+
+        let confirm = app.buttons.matching(NSPredicate(format: "identifier == 'confirmDeleteScan' OR label == 'Delete Scan'")).firstMatch
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        confirm.tap()
+
+        XCTAssertTrue(roomScan.waitForNonExistence(timeout: 5))
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertEqual(app.staticTexts["scanCount"].label, "1")
+    }
+
     func testRoomAndObjectScansOfferSTLExport() throws {
         let fixture = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "ExportSample", withExtension: "usdz"))
         let app = launch(["-UITestSeedSampleScans"], usdFixture: try Data(contentsOf: fixture))

@@ -108,6 +108,12 @@ struct ScansListView: View {
                     } label: {
                         Label("Export as STL", systemImage: "square.and.arrow.down")
                     }
+                    Divider()
+                    Button(role: .destructive) {
+                        delete([scan])
+                    } label: {
+                        Label("Delete", systemImage: "trash")
+                    }
                 } label: {
                     Image(systemName: "square.and.arrow.up")
                         .foregroundStyle(Color.accentColor)
@@ -115,6 +121,24 @@ struct ScansListView: View {
                 .buttonStyle(.borderless)
                 .accessibilityLabel("Share or export \(scan.name)")
                 .accessibilityIdentifier("share-\(scan.name)")
+            } else {
+                Menu {
+                    ShareLink(item: scan.url) {
+                        Label("Share STL", systemImage: "square.and.arrow.up")
+                    }
+                    Divider()
+                    Button(role: .destructive) {
+                        delete([scan])
+                    } label: {
+                        Label("Delete", systemImage: "trash")
+                    }
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                        .foregroundStyle(Color.accentColor)
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel("More options for \(scan.name)")
+                .accessibilityIdentifier("more-\(scan.name)")
             }
         }
         .swipeActions {
@@ -156,7 +180,11 @@ struct ScansListView: View {
 
 private struct ScanDetailView: View {
     let scan: ScanFile
+    @EnvironmentObject private var store: ScanStore
+    @Environment(\.dismiss) private var dismiss
     @State private var previewURL: URL?
+    @State private var confirmingDelete = false
+    @State private var error: String?
 
     var body: some View {
         List {
@@ -187,7 +215,38 @@ private struct ScanDetailView: View {
         }
         .navigationTitle(scan.name)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .navigationBarTrailing) {
+                Button(role: .destructive) {
+                    confirmingDelete = true
+                } label: {
+                    Label("Delete", systemImage: "trash")
+                }
+                .accessibilityIdentifier("deleteScanButton")
+            }
+        }
+        .confirmationDialog("Delete \u{201c}\(scan.name)\u{201d}?", isPresented: $confirmingDelete, titleVisibility: .visible) {
+            Button("Delete Scan", role: .destructive) {
+                do {
+                    try store.delete(scan)
+                    dismiss()
+                } catch {
+                    self.error = error.localizedDescription
+                }
+            }
+            .accessibilityIdentifier("confirmDeleteScan")
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text(scan.kind.isStandalonePrint
+                 ? "This permanently deletes the saved file. This cannot be undone."
+                 : "This permanently deletes the scan, its saved STL and its G-code. This cannot be undone.")
+        }
         .quickLookPreview($previewURL)
+        .alert("Couldn't delete scan", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(error ?? "")
+        }
     }
 }
 

@@ -132,13 +132,17 @@ final class ScanStore: ObservableObject {
     }
 
     private func removeFiles(for scan: ScanFile) throws {
-        if !scan.kind.isStandalonePrint {
-            let stl = Self.sidecarURL(for: scan.url)
-            if fileManager.fileExists(atPath: stl.path) {
+        let isStandalone = scan.kind.isStandalonePrint
+        let stl = isStandalone ? scan.url : Self.sidecarURL(for: scan.url)
+        if isStandalone || fileManager.fileExists(atPath: stl.path) {
+            if !isStandalone {
                 try fileManager.removeItem(at: stl)
             }
+            let gcode = stl.gcodeSidecar
+            if fileManager.fileExists(atPath: gcode.path) {
+                try? fileManager.removeItem(at: gcode)
+            }
         }
-        if let gcode = scan.printedGCodeURL { try? fileManager.removeItem(at: gcode) }
         try fileManager.removeItem(at: scan.url)
     }
 
