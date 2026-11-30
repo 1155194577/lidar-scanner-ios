@@ -31,6 +31,8 @@
 		1492841C092383DD4AD2F2AA /* OnDeviceTripoSR.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F456AD6A22C866EAC4B7B84 /* OnDeviceTripoSR.swift */; };
 		1FB8CEB8A7B8A495194D0EF2 /* PrintableMesh.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1615DF4DE019A8EFA57E04A4 /* PrintableMesh.swift */; };
 		7DE70F0DC44AE8C71A244F94 /* STLExporterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAF2A85F7D7E839B808E7602 /* STLExporterTests.swift */; };
+		C4D5E6F7890A1B2C3D4E5F61 /* RoomPlanExporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6F1E0D5C4B3A2918F7E6D5C4 /* RoomPlanExporter.swift */; };
+		0B1A29384756D5C4B3A29180 /* RoomPlanExporterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B5C /* RoomPlanExporterTests.swift */; };
 		5E0697DD80615CBBCD0B6552 /* OnDeviceMeshTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2C0D06C38A2752396FCA0A0 /* OnDeviceMeshTests.swift */; };
 		85464DBFEC850BAD6CEABBAA /* SampleCube.usdz in Resources */ = {isa = PBXBuildFile; fileRef = 847C4A0C1369226AF4808EE4 /* SampleCube.usdz */; };
 		8667ED2BDD60E0D6F87B2D73 /* PhotoPrintTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C087DF6219678C4951C8740 /* PhotoPrintTests.swift */; };
@@ -116,6 +118,8 @@
 		D2A43974317DDB51BA52BE0F /* MeshHoleFinderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeshHoleFinderTests.swift; sourceTree = "<group>"; };
 		D816C91F3745899FFA9D5632 /* PrintJobBanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrintJobBanner.swift; sourceTree = "<group>"; };
 		DAF2A85F7D7E839B808E7602 /* STLExporterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = STLExporterTests.swift; sourceTree = "<group>"; };
+		6F1E0D5C4B3A2918F7E6D5C4 /* RoomPlanExporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoomPlanExporter.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60718293A4B5C /* RoomPlanExporterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoomPlanExporterTests.swift; sourceTree = "<group>"; };
 		B2C0D06C38A2752396FCA0A0 /* OnDeviceMeshTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnDeviceMeshTests.swift; sourceTree = "<group>"; };
 		DD8AD7350CCC2FCAA21E7D9F /* ModelGapView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModelGapView.swift; sourceTree = "<group>"; };
 		DF61EF62F44AF9D1CC4DAEB5 /* HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeView.swift; sourceTree = "<group>"; };
@@ -142,6 +146,7 @@
 				5C087DF6219678C4951C8740 /* PhotoPrintTests.swift */,
 				3E4B9C6E706A7F0A1044D1D6 /* PrintServiceTests.swift */,
 				87F0A168FB8895BC010B38B4 /* ScanStoreTests.swift */,
+				A1B2C3D4E5F60718293A4B5C /* RoomPlanExporterTests.swift */,
 				DAF2A85F7D7E839B808E7602 /* STLExporterTests.swift */,
 				B2C0D06C38A2752396FCA0A0 /* OnDeviceMeshTests.swift */,
 			);
@@ -179,6 +184,7 @@
 				5BA44A95E9C07A3E97B33581 /* ObjectScanCoaching.swift */,
 				86C1D1E620A18A53EC63D7A0 /* PrintJobManager.swift */,
 				0948124D94F88A05132C8D1C /* PrintService.swift */,
+				6F1E0D5C4B3A2918F7E6D5C4 /* RoomPlanExporter.swift */,
 				5AEE1F5D3FC4825BDA978F4C /* ScanStore.swift */,
 				B758C4696E00787E91415462 /* STLExporter.swift */,
 				76294AC6367A88368785BCF8 /* MarchingCubes.swift */,
@@ -414,6 +420,7 @@
 				8D1E278A80A2CFC32F0A3705 /* PrintUploadPreview.swift in Sources */,
 				F5E1F4B69A346854F7F23658 /* RoomScanView.swift in Sources */,
 				74F3DA10CEEDBA6012D63E72 /* STLExporter.swift in Sources */,
+				C4D5E6F7890A1B2C3D4E5F61 /* RoomPlanExporter.swift in Sources */,
 				CF6ED1ED7981AFAF892EFA80 /* MarchingCubes.swift in Sources */,
 				E5EA45F5B12368A7D5278D0D /* MarchingCubesTables.swift in Sources */,
 				1492841C092383DD4AD2F2AA /* OnDeviceTripoSR.swift in Sources */,
@@ -443,6 +450,7 @@
 				8667ED2BDD60E0D6F87B2D73 /* PhotoPrintTests.swift in Sources */,
 				F358299C9768C7B853CFBC26 /* PrintServiceTests.swift in Sources */,
 				7DE70F0DC44AE8C71A244F94 /* STLExporterTests.swift in Sources */,
+				0B1A29384756D5C4B3A29180 /* RoomPlanExporterTests.swift in Sources */,
 				5E0697DD80615CBBCD0B6552 /* OnDeviceMeshTests.swift in Sources */,
 				6A57E1C78638338120EDC3CD /* ScanStoreTests.swift in Sources */,
 			);

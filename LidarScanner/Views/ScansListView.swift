@@ -178,13 +178,20 @@ struct ScansListView: View {
     }
 }
 
+private enum RoomPlanExportFormat {
+    case pdf, image
+}
+
 private struct ScanDetailView: View {
     let scan: ScanFile
     @EnvironmentObject private var store: ScanStore
     @Environment(\.dismiss) private var dismiss
     @State private var previewURL: URL?
+    @State private var pendingPlanExport: RoomPlanExportFormat?
+    @State private var shareURL: URL?
+    @State private var showingPlanShare = false
     @State private var confirmingDelete = false
-    @State private var error: String?
+    @State private var error: (title: String, message: String)?
 
     var body: some View {
         List {
@@ -195,6 +202,21 @@ private struct ScanDetailView: View {
                     } label: {
                         Label("Preview USDZ", systemImage: "cube")
                     }
+                }
+                Section("Export") {
+                    Button {
+                        pendingPlanExport = .pdf
+                    } label: {
+                        Label("Export as PDF", systemImage: "doc.richtext")
+                    }
+                    .accessibilityIdentifier("exportPDFButton")
+
+                    Button {
+                        pendingPlanExport = .image
+                    } label: {
+                        Label("Export as Image", systemImage: "photo")
+                    }
+                    .accessibilityIdentifier("exportImageButton")
                 }
             }
             if let stl = scan.printedSTLURL {
@@ -213,8 +235,41 @@ private struct ScanDetailView: View {
                 }
             }
         }
+        .disabled(pendingPlanExport != nil)
         .navigationTitle(scan.name)
         .navigationBarTitleDisplayMode(.inline)
+        .overlay {
+            if pendingPlanExport != nil {
+                ProgressView("Preparing\u{2026}")
+                    .padding()
+                    .background(.regularMaterial)
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
+            }
+        }
+        .task(id: pendingPlanExport) {
+            guard let format = pendingPlanExport else { return }
+            defer { pendingPlanExport = nil }
+            do {
+                switch format {
+                case .pdf: shareURL = try await RoomPlanExporter.exportPDF(scan: scan)
+                case .image: shareURL = try await RoomPlanExporter.exportImage(scan: scan)
+                }
+                try Task.checkCancellation()
+                showingPlanShare = true
+            } catch {
+                removePlanExport()
+                if !Task.isCancelled {
+                    self.error = ("Couldn't export", error.localizedDescription)
+                }
+            }
+        }
+        .sheet(isPresented: $showingPlanShare, onDismiss: removePlanExport) {
+            if let url = shareURL {
+                ActivityView(items: [url]) {
+                    showingPlanShare = false
+                }
+            }
+        }
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
                 Button(role: .destructive) {
@@ -222,6 +277,7 @@ private struct ScanDetailView: View {
                 } label: {
                     Label("Delete", systemImage: "trash")
                 }
+                .disabled(pendingPlanExport != nil)
                 .accessibilityIdentifier("deleteScanButton")
             }
         }
@@ -231,7 +287,7 @@ private struct ScanDetailView: View {
                     try store.delete(scan)
                     dismiss()
                 } catch {
-                    self.error = error.localizedDescription
+                    self.error = ("Couldn't delete scan", error.localizedDescription)
                 }
             }
             .accessibilityIdentifier("confirmDeleteScan")
@@ -242,11 +298,18 @@ private struct ScanDetailView: View {
                  : "This permanently deletes the scan, its saved STL and its G-code. This cannot be undone.")
         }
         .quickLookPreview($previewURL)
-        .alert("Couldn't delete scan", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
+        .alert(error?.title ?? "", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
             Button("OK", role: .cancel) {}
         } message: {
-            Text(error ?? "")
+            Text(error?.message ?? "")
         }
+    }
+
+    private func removePlanExport() {
+        if let shareURL {
+            try? FileManager.default.removeItem(at: shareURL.deletingLastPathComponent())
+        }
+        shareURL = nil
     }
 }
 
