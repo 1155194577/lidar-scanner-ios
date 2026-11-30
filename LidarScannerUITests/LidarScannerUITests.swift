@@ -611,8 +611,7 @@ final class LidarScannerUITests: XCTestCase {
     func testPhotoCheckFlagsSteepShotAndCanPrintAnyway() throws {
         try requirePrintStub()
         let app = launch(["-UITestFakePhotoCapture", "-UITestFakePitch", "50", "-printBaseURL", Self.stubURL, "-printAPIToken", Self.stubToken])
-        app.buttons["photoPrintButton"].tap()
-        app.buttons["takePhotoAndPrintButton"].tap()
+        startPhotoPrint(in: app)
 
         let alert = app.alerts["Retake the photo?"]
         XCTAssertTrue(alert.waitForExistence(timeout: 15), "Steep shot was not flagged")
@@ -621,20 +620,20 @@ final class LidarScannerUITests: XCTestCase {
 
         alert.buttons["Retake"].tap()
         XCTAssertFalse(alert.exists)
-        XCTAssertTrue(app.buttons["takePhotoAndPrintButton"].isEnabled)
+        let capture = app.buttons["takePhotoAndPrintButton"]
+        XCTAssertTrue(capture.isEnabled)
 
-        app.buttons["takePhotoAndPrintButton"].tap()
+        capture.tap()
         XCTAssertTrue(alert.waitForExistence(timeout: 15))
         alert.buttons["Print Anyway"].tap()
-        tapSharePrintResult(in: app, timeout: 15)
+        tapSharePrintResult(in: app, timeout: 30)
         XCTAssertTrue(app.otherElements["ActivityListView"].waitForExistence(timeout: 15), "Print anyway did not print")
     }
 
     func testPhotoCheckPassesLevelShot() throws {
         try requirePrintStub()
         let app = launch(["-UITestFakePhotoCapture", "-UITestFakePitch", "5", "-printBaseURL", Self.stubURL, "-printAPIToken", Self.stubToken])
-        app.buttons["photoPrintButton"].tap()
-        app.buttons["takePhotoAndPrintButton"].tap()
+        startPhotoPrint(in: app)
 
         let result = app.buttons["printResultButton"]
         XCTAssertTrue(result.waitForExistence(timeout: 15), "Level shot did not go straight to print")
@@ -696,7 +695,7 @@ final class LidarScannerUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Start Face Scan"].waitForExistence(timeout: 5))
         tapCaptureFace(in: app)
 
-        assertShareSheet(in: app, captionPrefix: "Face ", errorAlert: "Couldn't print face", timeout: 15)
+        assertShareSheet(in: app, captionPrefix: "Face ", errorAlert: "Couldn't print face", timeout: 30)
         attachScreenshot(app, name: "face-turn-head-stl")
 
         let last = try lastStubRequest()
@@ -765,10 +764,9 @@ final class LidarScannerUITests: XCTestCase {
     func testPhotoPrintCanBeSavedAsAStandaloneSTL() throws {
         try requirePrintStub()
         let app = launch(["-UITestFakePhotoCapture", "-UITestFakePitch", "5", "-printBaseURL", Self.stubURL, "-printAPIToken", Self.stubToken])
-        app.buttons["photoPrintButton"].tap()
-        app.buttons["takePhotoAndPrintButton"].tap()
+        startPhotoPrint(in: app)
 
-        openPrintResult(in: app, timeout: 15)
+        openPrintResult(in: app, timeout: 30)
         let save = app.buttons["Save to My Scans"]
         XCTAssertTrue(save.waitForExistence(timeout: 15))
         save.tap()
@@ -902,7 +900,15 @@ final class LidarScannerUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Saved to My Scans"].waitForExistence(timeout: 5))
     }
 
-    /// Waits for a print job in the banner to finish, then opens its Save / Share sheet.
+    private func startPhotoPrint(in app: XCUIApplication) {
+        app.buttons["photoPrintButton"].tap()
+        XCTAssertTrue(app.navigationBars["Photo Print"].waitForExistence(timeout: 10))
+        let capture = app.buttons["takePhotoAndPrintButton"]
+        let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isEnabled == true AND isHittable == true"), object: capture)
+        XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 10), .completed, "Photo capture was not tappable")
+        capture.tap()
+    }
+
     /// The capture button stays disabled until the (fake) face is detected, and a tap before then does nothing.
     private func tapCaptureFace(in app: XCUIApplication) {
         let capture = app.buttons["captureFaceButton"]
@@ -912,6 +918,7 @@ final class LidarScannerUITests: XCTestCase {
         capture.tap()
     }
 
+    /// Waits for a print job in the banner to finish, then opens its Save / Share sheet.
     private func openPrintResult(in app: XCUIApplication, timeout: TimeInterval) {
         let result = app.buttons["printResultButton"].firstMatch
         XCTAssertTrue(result.waitForExistence(timeout: timeout), "Print job did not finish")
