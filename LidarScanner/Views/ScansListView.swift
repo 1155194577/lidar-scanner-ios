@@ -189,6 +189,7 @@ private struct ScanDetailView: View {
     @State private var previewURL: URL?
     @State private var pendingPlanExport: RoomPlanExportFormat?
     @State private var shareURL: URL?
+    @State private var showingPlanShare = false
     @State private var confirmingDelete = false
     @State private var error: (title: String, message: String)?
 
@@ -208,7 +209,6 @@ private struct ScanDetailView: View {
                     } label: {
                         Label("Export as PDF", systemImage: "doc.richtext")
                     }
-                    .disabled(pendingPlanExport != nil)
                     .accessibilityIdentifier("exportPDFButton")
 
                     Button {
@@ -216,7 +216,6 @@ private struct ScanDetailView: View {
                     } label: {
                         Label("Export as Image", systemImage: "photo")
                     }
-                    .disabled(pendingPlanExport != nil)
                     .accessibilityIdentifier("exportImageButton")
                 }
             }
@@ -236,6 +235,7 @@ private struct ScanDetailView: View {
                 }
             }
         }
+        .disabled(pendingPlanExport != nil)
         .navigationTitle(scan.name)
         .navigationBarTitleDisplayMode(.inline)
         .overlay {
@@ -254,15 +254,19 @@ private struct ScanDetailView: View {
                 case .pdf: shareURL = try await RoomPlanExporter.exportPDF(scan: scan)
                 case .image: shareURL = try await RoomPlanExporter.exportImage(scan: scan)
                 }
+                try Task.checkCancellation()
+                showingPlanShare = true
             } catch {
-                self.error = ("Couldn't export", error.localizedDescription)
+                removePlanExport()
+                if !Task.isCancelled {
+                    self.error = ("Couldn't export", error.localizedDescription)
+                }
             }
         }
-        .sheet(isPresented: Binding(get: { shareURL != nil }, set: { if !$0 { shareURL = nil } })) {
+        .sheet(isPresented: $showingPlanShare, onDismiss: removePlanExport) {
             if let url = shareURL {
                 ActivityView(items: [url]) {
-                    try? FileManager.default.removeItem(at: url)
-                    shareURL = nil
+                    showingPlanShare = false
                 }
             }
         }
@@ -273,6 +277,7 @@ private struct ScanDetailView: View {
                 } label: {
                     Label("Delete", systemImage: "trash")
                 }
+                .disabled(pendingPlanExport != nil)
                 .accessibilityIdentifier("deleteScanButton")
             }
         }
@@ -298,6 +303,13 @@ private struct ScanDetailView: View {
         } message: {
             Text(error?.message ?? "")
         }
+    }
+
+    private func removePlanExport() {
+        if let shareURL {
+            try? FileManager.default.removeItem(at: shareURL.deletingLastPathComponent())
+        }
+        shareURL = nil
     }
 }
 
