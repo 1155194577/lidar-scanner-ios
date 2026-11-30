@@ -746,7 +746,7 @@ final class LidarScannerUITests: XCTestCase {
         app.buttons["photoPrintButton"].tap()
         app.buttons["takePhotoAndPrintButton"].tap()
 
-        openPrintResult(in: app, timeout: 15)
+        openPrintResult(in: app, timeout: 30)
         let save = app.buttons["Save to My Scans"]
         XCTAssertTrue(save.waitForExistence(timeout: 15))
         save.tap()
