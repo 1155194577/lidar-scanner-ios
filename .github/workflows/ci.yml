@@ -75,4 +75,6 @@ jobs:
           xcodebuild archive -project LidarScanner.xcodeproj -scheme LidarScanner \
             -configuration Release -destination 'generic/platform=iOS' \
             -archivePath "$archive" CODE_SIGNING_ALLOWED=NO
-          test -f "$archive/Products/Applications/LidarScanner.app/Info.plist"
+          app="$archive/Products/Applications/LidarScanner.app"
+          test -f "$app/Info.plist"
+          plutil -lint "$app/PrivacyInfo.xcprivacy"
