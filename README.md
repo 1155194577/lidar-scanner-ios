@@ -9,7 +9,9 @@ An iPhone app that makes 3D scans with the LiDAR sensor and the camera. It has t
 
 Scans are saved as USDZ files under **My Scans**, where you can view them in 3D / AR (Quick Look), share them, print them, or delete them. They also appear in the Files app under *On My iPhone > LiDAR Scanner > Scans*.
 
-To save an STL, open the share menu next to a room or object scan, choose **Export as STL**, and pick a location in Files. The scan's detail screen also offers **Export as PDF** and **Export as Image**, which render the model from four orbiting angles into a two-page PDF plan sheet or a single PNG snapshot, offered through the share sheet. The conversion runs on the phone and keeps the original USDZ. The STL uses millimeter coordinates and contains geometry only, without textures or printability repairs; a captured mesh may need cleanup before printing.
+To save an STL, open the share menu next to a room or object scan, choose **Export as STL**, and pick a location in Files. The STL uses millimeter coordinates and contains geometry only, without textures or printability repairs; a captured mesh may need cleanup before printing. A room or object scan's detail screen also offers **Export as PDF** (a two-page sheet with four views of the model) and **Export as Image** (a single PNG snapshot) through the share sheet. These exports run on the phone and keep the original USDZ.
+
+Delete a scan in **My Scans** by swiping its row left, choosing **Delete** in the row's menu, or tapping the delete button on the scan's detail screen; deleting a scan also removes its saved STL and G-code.
 
 **Requirements:** an iPhone or iPad Pro with LiDAR (iPhone 12 Pro or newer) on iOS 17 or later. Object Scan also needs an A14 chip or newer. The app opens on other devices and the simulator, but scanning shows an "unavailable" screen there.
 
@@ -99,6 +101,25 @@ It keeps jobs in memory, supports replay/result routes and idempotent submission
 continues processing after a client disconnects. Restarting it clears its jobs.
 
 Then set Settings to `http://localhost:8765` (simulator) or your Mac's address, e.g. `http://192.168.1.20:8765` (iPhone, allow local network access when asked), with token `stub-token`.
+
+## Upload to TestFlight
+
+TestFlight needs a paid Apple Developer Program account and a signed, archived build, so it is not part of the free-Personal-Team flow above. The **TestFlight** workflow (`.github/workflows/release.yml`) archives the Release configuration and uploads it to App Store Connect automatically; run it from the Actions tab or by pushing a tag like `v1.0.0`.
+
+One-time setup:
+
+1. In App Store Connect: **Users and Access > Integrations > App Store Connect API** — create a team key with *Developer* access for uploads and note the key ID and issuer ID.
+2. Register bundle ID `com.lidarscanner.app` in your Apple Developer account and create its App Store Connect app record. If you use a different bundle ID, update `project.yml`, run `xcodegen generate`, and commit the regenerated project.
+3. Export an **Apple Distribution certificate** with its private key as a password-protected `.p12` file. Have an Account Holder or Admin create and download an [App Store Connect provisioning profile](https://developer.apple.com/help/account/provisioning-profiles/create-an-app-store-provisioning-profile) for the app's bundle ID using that same certificate.
+4. Add these repository secrets (**Settings > Secrets and variables > Actions**):
+   - `APPLE_TEAM_ID` — your 10-character Team ID (Membership page).
+   - `BUILD_CERTIFICATE_P12_BASE64` — the `.p12` file, base64-encoded (`base64 -i cert.p12 | pbcopy`).
+   - `BUILD_CERTIFICATE_PASSWORD` — the password you set when exporting the `.p12`.
+   - `BUILD_PROVISION_PROFILE_BASE64` — the matching profile, base64-encoded (`base64 -i app.mobileprovision | pbcopy`).
+   - `APP_STORE_CONNECT_KEY_ID` and `APP_STORE_CONNECT_ISSUER_ID` — from the API key.
+   - `APP_STORE_CONNECT_API_KEY_P8_BASE64` — the `.p8` key file, base64-encoded (`base64 -i AuthKey_KEYID.p8 | pbcopy`).
+
+CI verifies the unsigned Release archive without Apple credentials. The TestFlight workflow signs with the installed certificate and profile and uses the API key only for export/upload; the Xcode project's local signing settings are unchanged. After Apple processes the upload, the build appears under **TestFlight** in App Store Connect. `ITSAppUsesNonExemptEncryption` is already `false` in `Info.plist`. Before releasing, set `CURRENT_PROJECT_VERSION` in `project.yml` to a new build number (and update `MARKETING_VERSION` for a new app version), then regenerate and commit the Xcode project. Renew the certificate and profile in GitHub before they expire.
 
 ## Development
 
