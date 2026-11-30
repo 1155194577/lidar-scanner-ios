@@ -7,6 +7,9 @@ struct ObjectScanView: View {
     @StateObject private var model = ObjectScanModel()
     @State private var previewURL: URL?
     @State private var showsGuide = false
+    @State private var filledExportInProgress = false
+    @State private var filledSTLFile: STLFile?
+    @State private var filledExportError: String?
 
     var body: some View {
         ZStack {
@@ -42,6 +45,14 @@ struct ObjectScanView: View {
             if case .done = phase { store.reload() }
         }
         .quickLookPreview($previewURL)
+        .sheet(item: $filledSTLFile) { file in
+            STLDocumentPicker(file: file) { filledSTLFile = nil }
+        }
+        .alert("Couldn't export STL", isPresented: Binding(get: { filledExportError != nil }, set: { if !$0 { filledExportError = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(filledExportError ?? "")
+        }
         .sheet(isPresented: $showsGuide) { ObjectScanGuideView() }
     }
 
@@ -123,6 +134,14 @@ struct ObjectScanView: View {
         .accessibilityIdentifier("rescanGapButton")
         HStack {
             Button("View in 3D") { previewURL = url }
+            Spacer()
+            Button {
+                Task { await exportFilledSTL(url) }
+            } label: {
+                Label("Export STL (Filled)", systemImage: "arrow.down.to.line.compact")
+            }
+            .disabled(filledExportInProgress)
+            .accessibilityIdentifier("exportFilledSTLButton")
             Spacer()
             Button("Keep As Is") {
                 model.cancel()
@@ -463,6 +482,17 @@ final class ObjectScanModel: ObservableObject {
                 self?.phase = .failed("Reconstruction failed: \(error.localizedDescription)")
             }
         })
+    }
+
+    /// Interpolates the missing surface on-device and offers the closed STL for saving; the USDZ stays untouched.
+    private func exportFilledSTL(_ url: URL) async {
+        filledExportInProgress = true
+        defer { filledExportInProgress = false }
+        do {
+            filledSTLFile = try await MeshHoleFiller.exportFilledSTL(from: url)
+        } catch {
+            filledExportError = error.localizedDescription
+        }
     }
 
     private func check(_ model: URL) async {

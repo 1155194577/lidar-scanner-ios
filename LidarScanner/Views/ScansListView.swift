@@ -8,6 +8,7 @@ struct ScansListView: View {
     @State private var selectedScan: ScanFile?
     @State private var error: (title: String, message: String)?
     @State private var pendingExport: ScanFile?
+    @State private var pendingFillExport: ScanFile?
     @State private var stlFile: STLFile?
 
     var body: some View {
@@ -37,14 +38,14 @@ struct ScansListView: View {
                 }
             }
         }
-        .disabled(pendingExport != nil)
+        .disabled(pendingExport != nil || pendingFillExport != nil)
         .navigationTitle("My Scans")
         .onAppear(perform: store.reload)
         .navigationDestination(item: $selectedScan) { scan in
             ScanDetailView(scan: scan)
         }
         .safeAreaInset(edge: .bottom) {
-            if pendingExport != nil {
+            if pendingExport != nil || pendingFillExport != nil {
                 ProgressView("Preparing STL…")
                     .padding()
                     .frame(maxWidth: .infinity)
@@ -54,6 +55,17 @@ struct ScansListView: View {
         .task(id: pendingExport) {
             if let scan = pendingExport {
                 await exportSTL(for: scan)
+            }
+        }
+        .task(id: pendingFillExport) {
+            guard let scan = pendingFillExport else { return }
+            defer { pendingFillExport = nil }
+            do {
+                stlFile = try await MeshHoleFiller.exportFilledSTL(from: scan.url)
+            } catch {
+                if !Task.isCancelled {
+                    self.error = ("Couldn't export STL", error.localizedDescription)
+                }
             }
         }
         .sheet(item: $stlFile) { file in
@@ -108,6 +120,12 @@ struct ScansListView: View {
                     } label: {
                         Label("Export as STL", systemImage: "square.and.arrow.down")
                     }
+                    Button {
+                        pendingFillExport = scan
+                    } label: {
+                        Label("Export as STL (Fill Holes)", systemImage: "arrow.down.to.line.compact")
+                    }
+                    Divider()
                 } label: {
                     Image(systemName: "square.and.arrow.up")
                         .foregroundStyle(Color.accentColor)
@@ -191,7 +209,7 @@ private struct ScanDetailView: View {
     }
 }
 
-private struct STLDocumentPicker: UIViewControllerRepresentable {
+struct STLDocumentPicker: UIViewControllerRepresentable {
     let file: STLFile
     let onDismiss: () -> Void
 
