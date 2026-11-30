@@ -47,12 +47,6 @@ jobs:
             cat "$test_log"
             exit "$result"
           fi
-      - name: Device build (unsigned)
-        run: |
-          set -o pipefail
-          xcodebuild build -project LidarScanner.xcodeproj -scheme LidarScanner \
-            -destination 'generic/platform=iOS' -derivedDataPath build/device \
-            CODE_SIGNING_ALLOWED=NO | tail -n 20
       - name: Print stub log
         if: always()
         run: cat print_stub.log || true
@@ -63,3 +57,22 @@ jobs:
           if [ -f "$test_log" ]; then
             grep -E 'error:|Test Case .* failed' "$test_log" || true
           fi
+
+  device-archive:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select Xcode
+        run: |
+          XCODE=$(ls -d /Applications/Xcode_*.app | grep -E 'Xcode_[0-9.]+\.app$' | sort -V | tail -n 1)
+          sudo xcode-select -s "$XCODE"
+          xcodebuild -version
+      - name: Archive Release for iOS (unsigned)
+        run: |
+          plutil -lint ExportOptions.plist
+          archive="$RUNNER_TEMP/LidarScanner.xcarchive"
+          xcodebuild archive -project LidarScanner.xcodeproj -scheme LidarScanner \
+            -configuration Release -destination 'generic/platform=iOS' \
+            -archivePath "$archive" CODE_SIGNING_ALLOWED=NO
+          test -f "$archive/Products/Applications/LidarScanner.app/Info.plist"

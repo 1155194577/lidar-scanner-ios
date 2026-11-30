@@ -5,8 +5,11 @@ on:
   push:
     tags: ["v*"]
 
+permissions:
+  contents: read
+
 concurrency:
-  group: testflight-${{ github.ref }}
+  group: testflight
   cancel-in-progress: false
 
 jobs:
@@ -15,6 +18,8 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Select Xcode
         run: |
@@ -22,58 +27,81 @@ jobs:
           sudo xcode-select -s "$XCODE"
           xcodebuild -version
 
-      - name: Install signing certificate
+      - name: Install App Store signing assets
         env:
           BUILD_CERTIFICATE_P12_BASE64: ${{ secrets.BUILD_CERTIFICATE_P12_BASE64 }}
           BUILD_CERTIFICATE_PASSWORD: ${{ secrets.BUILD_CERTIFICATE_PASSWORD }}
+          BUILD_PROVISION_PROFILE_BASE64: ${{ secrets.BUILD_PROVISION_PROFILE_BASE64 }}
         run: |
-          CERT_PATH="$RUNNER_TEMP/signing.p12"
+          : "${BUILD_CERTIFICATE_P12_BASE64:?Set the BUILD_CERTIFICATE_P12_BASE64 Actions secret}"
+          : "${BUILD_CERTIFICATE_PASSWORD:?Set the BUILD_CERTIFICATE_PASSWORD Actions secret}"
+          : "${BUILD_PROVISION_PROFILE_BASE64:?Set the BUILD_PROVISION_PROFILE_BASE64 Actions secret}"
+          umask 077
+          CERT_PATH="$RUNNER_TEMP/testflight.p12"
+          PROFILE_PATH="$RUNNER_TEMP/testflight.mobileprovision"
+          PROFILE_PLIST="$RUNNER_TEMP/testflight-profile.plist"
           KEYCHAIN_PATH="$RUNNER_TEMP/testflight.keychain-db"
-          echo -n "$BUILD_CERTIFICATE_P12_BASE64" | base64 --decode -o "$CERT_PATH"
+          printf '%s' "$BUILD_CERTIFICATE_P12_BASE64" | base64 --decode -o "$CERT_PATH"
           KEYCHAIN_PASSWORD=$(openssl rand -hex 24)
           security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
           security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
           security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
-          security import "$CERT_PATH" -P "$BUILD_CERTIFICATE_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN_PATH"
-          security set-key-partition-list -S apple-tool:,apple: -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security import "$CERT_PATH" -P "$BUILD_CERTIFICATE_PASSWORD" -T /usr/bin/codesign -t cert -f pkcs12 -k "$KEYCHAIN_PATH"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
           security list-keychain -d user -s "$KEYCHAIN_PATH" login.keychain-db
 
-      - name: Set up App Store Connect API key
-        env:
-          APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
-          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
-          APP_STORE_CONNECT_API_KEY_P8_BASE64: ${{ secrets.APP_STORE_CONNECT_API_KEY_P8_BASE64 }}
-        run: |
-          mkdir -p "$HOME/private_keys"
-          echo -n "$APP_STORE_CONNECT_API_KEY_P8_BASE64" | base64 --decode \
-            -o "$HOME/private_keys/AuthKey_${APP_STORE_CONNECT_KEY_ID}.p8"
-          echo "ASC_KEY_PATH=$HOME/private_keys/AuthKey_${APP_STORE_CONNECT_KEY_ID}.p8" >> "$GITHUB_ENV"
+          printf '%s' "$BUILD_PROVISION_PROFILE_BASE64" | base64 --decode -o "$PROFILE_PATH"
+          security cms -D -i "$PROFILE_PATH" > "$PROFILE_PLIST"
+          PROFILE_UUID=$(/usr/libexec/PlistBuddy -c 'Print :UUID' "$PROFILE_PLIST")
+          PROFILE_DIR="$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"
+          mkdir -p "$PROFILE_DIR"
+          printf 'PROFILE_UUID=%s\n' "$PROFILE_UUID" >> "$GITHUB_ENV"
+          install -m 600 "$PROFILE_PATH" "$PROFILE_DIR/$PROFILE_UUID.mobileprovision"
 
       - name: Archive
         env:
           TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
-          set -o pipefail
+          : "${TEAM_ID:?Set the APPLE_TEAM_ID Actions secret}"
           xcodebuild archive -project LidarScanner.xcodeproj -scheme LidarScanner \
             -configuration Release -destination 'generic/platform=iOS' \
-            -archivePath build/LidarScanner.xcarchive \
-            DEVELOPMENT_TEAM="$TEAM_ID" -allowProvisioningUpdates | tail -n 40
+            -archivePath "$RUNNER_TEMP/LidarScanner.xcarchive" \
+            DEVELOPMENT_TEAM="$TEAM_ID" CODE_SIGN_STYLE=Manual \
+            CODE_SIGN_IDENTITY="Apple Distribution" PROVISIONING_PROFILE_SPECIFIER="$PROFILE_UUID"
 
       - name: Export and upload to TestFlight
         env:
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
           APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          APP_STORE_CONNECT_API_KEY_P8_BASE64: ${{ secrets.APP_STORE_CONNECT_API_KEY_P8_BASE64 }}
         run: |
-          set -o pipefail
-          xcodebuild -exportArchive -archivePath build/LidarScanner.xcarchive \
-            -exportOptionsPlist ExportOptions.plist -exportPath build/export \
+          : "${APP_STORE_CONNECT_KEY_ID:?Set the APP_STORE_CONNECT_KEY_ID Actions secret}"
+          : "${APP_STORE_CONNECT_ISSUER_ID:?Set the APP_STORE_CONNECT_ISSUER_ID Actions secret}"
+          : "${APP_STORE_CONNECT_API_KEY_P8_BASE64:?Set the APP_STORE_CONNECT_API_KEY_P8_BASE64 Actions secret}"
+          umask 077
+          ASC_KEY_PATH="$RUNNER_TEMP/AuthKey_${APP_STORE_CONNECT_KEY_ID}.p8"
+          printf '%s' "$APP_STORE_CONNECT_API_KEY_P8_BASE64" | base64 --decode -o "$ASC_KEY_PATH"
+          ARCHIVE_PATH="$RUNNER_TEMP/LidarScanner.xcarchive"
+          BUNDLE_ID=$(/usr/libexec/PlistBuddy -c 'Print :ApplicationProperties:CFBundleIdentifier' "$ARCHIVE_PATH/Info.plist")
+          OPTIONS_PATH="$RUNNER_TEMP/TestFlightExportOptions.plist"
+          cp ExportOptions.plist "$OPTIONS_PATH"
+          /usr/libexec/PlistBuddy -c "Add :teamID string $TEAM_ID" "$OPTIONS_PATH"
+          /usr/libexec/PlistBuddy -c "Add :provisioningProfiles dict" "$OPTIONS_PATH"
+          /usr/libexec/PlistBuddy -c "Add :provisioningProfiles:$BUNDLE_ID string $PROFILE_UUID" "$OPTIONS_PATH"
+          xcodebuild -exportArchive -archivePath "$ARCHIVE_PATH" \
+            -exportOptionsPlist "$OPTIONS_PATH" -exportPath "$RUNNER_TEMP/export" \
             -authenticationKeyPath "$ASC_KEY_PATH" \
             -authenticationKeyID "$APP_STORE_CONNECT_KEY_ID" \
             -authenticationKeyIssuerID "$APP_STORE_CONNECT_ISSUER_ID" \
-            -allowProvisioningUpdates | tail -n 40
+            -allowProvisioningUpdates
 
-      - name: Clean up keychain
+      - name: Clean up signing assets
         if: always()
         run: |
           security delete-keychain "$RUNNER_TEMP/testflight.keychain-db" || true
-          rm -f "$HOME/private_keys"/AuthKey_*.p8
+          rm -f "$RUNNER_TEMP/testflight.p12" "$RUNNER_TEMP/testflight.mobileprovision" \
+            "$RUNNER_TEMP/testflight-profile.plist" "$RUNNER_TEMP"/AuthKey_*.p8
+          if [[ -n "${PROFILE_UUID:-}" ]]; then
+            rm -f "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles/$PROFILE_UUID.mobileprovision"
+          fi
