@@ -10,7 +10,7 @@ permissions:
 
 concurrency:
   group: testflight
-  cancel-in-progress: false
+  queue: max
 
 jobs:
   upload:
