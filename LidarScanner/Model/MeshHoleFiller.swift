@@ -207,12 +207,15 @@ enum MeshHoleFiller {
         let root = try await STLExporter.loadModel(at: source)
         var parts: [STLExporter.MeshPart] = []
         STLExporter.collectParts(from: root, into: &parts)
+        try Task.checkCancellation()
+
         let meshParts = parts
         let filename = source.deletingPathExtension().lastPathComponent + " (filled).stl"
-        return try await Task.detached(priority: .userInitiated) {
+        let worker = Task.detached(priority: .userInitiated) {
             var positions: [SIMD3<Float>] = []
             var triangles: [(Int, Int, Int)] = []
             for part in meshParts {
+                try Task.checkCancellation()
                 let base = positions.count
                 positions += part.positions.map { point in
                     let p = part.transform * SIMD4(point, 1)
@@ -225,9 +228,16 @@ enum MeshHoleFiller {
                     triangles.append(mirrored ? (base + i, base + k, base + j) : (base + i, base + j, base + k))
                 }
             }
+            try Task.checkCancellation()
             let result = fill(positions: positions, triangles: triangles)
+            try Task.checkCancellation()
             return try writeSTL(result, filename: filename)
-        }.value
+        }
+        return try await withTaskCancellationHandler {
+            try await worker.value
+        } onCancel: {
+            worker.cancel()
+        }
     }
 
     private static func writeSTL(_ result: Result, filename: String) throws -> STLFile {

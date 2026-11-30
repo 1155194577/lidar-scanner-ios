@@ -128,6 +128,19 @@ final class MeshHoleFillerTests: XCTestCase {
         }
     }
 
+    func testExportFilledSTLThrowsWhenCancelled() async throws {
+        let source = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "OpenBox", withExtension: "usdz"))
+        let export = Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            return try await MeshHoleFiller.exportFilledSTL(from: source)
+        }
+        do {
+            _ = try await export.value
+            XCTFail("Cancelled export returned an STL file")
+        } catch is CancellationError {
+        }
+    }
+
     private static func cube() -> ([SIMD3<Float>], [(Int, Int, Int)]) {
         let corners: [SIMD3<Float>] = [
             SIMD3(-1, -1, -1), SIMD3(1, -1, -1), SIMD3(1, 1, -1), SIMD3(-1, 1, -1),
