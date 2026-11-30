@@ -154,9 +154,16 @@ struct ScansListView: View {
     }
 }
 
+private enum RoomPlanExportFormat {
+    case pdf, image
+}
+
 private struct ScanDetailView: View {
     let scan: ScanFile
     @State private var previewURL: URL?
+    @State private var pendingPlanExport: RoomPlanExportFormat?
+    @State private var shareURL: URL?
+    @State private var error: (title: String, message: String)?
 
     var body: some View {
         List {
@@ -167,6 +174,23 @@ private struct ScanDetailView: View {
                     } label: {
                         Label("Preview USDZ", systemImage: "cube")
                     }
+                }
+                Section("Export") {
+                    Button {
+                        pendingPlanExport = .pdf
+                    } label: {
+                        Label("Export as PDF", systemImage: "doc.richtext")
+                    }
+                    .disabled(pendingPlanExport != nil)
+                    .accessibilityIdentifier("exportPDFButton")
+
+                    Button {
+                        pendingPlanExport = .image
+                    } label: {
+                        Label("Export as Image", systemImage: "photo")
+                    }
+                    .disabled(pendingPlanExport != nil)
+                    .accessibilityIdentifier("exportImageButton")
                 }
             }
             if let stl = scan.printedSTLURL {
@@ -187,7 +211,40 @@ private struct ScanDetailView: View {
         }
         .navigationTitle(scan.name)
         .navigationBarTitleDisplayMode(.inline)
+        .overlay {
+            if pendingPlanExport != nil {
+                ProgressView("Preparing\u{2026}")
+                    .padding()
+                    .background(.regularMaterial)
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
+            }
+        }
+        .task(id: pendingPlanExport) {
+            guard let format = pendingPlanExport else { return }
+            defer { pendingPlanExport = nil }
+            do {
+                switch format {
+                case .pdf: shareURL = try await RoomPlanExporter.exportPDF(scan: scan)
+                case .image: shareURL = try await RoomPlanExporter.exportImage(scan: scan)
+                }
+            } catch {
+                self.error = ("Couldn't export", error.localizedDescription)
+            }
+        }
+        .sheet(isPresented: Binding(get: { shareURL != nil }, set: { if !$0 { shareURL = nil } })) {
+            if let url = shareURL {
+                ActivityView(items: [url]) {
+                    try? FileManager.default.removeItem(at: url)
+                    shareURL = nil
+                }
+            }
+        }
         .quickLookPreview($previewURL)
+        .alert(error?.title ?? "", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(error?.message ?? "")
+        }
     }
 }
 
