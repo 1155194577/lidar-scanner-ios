@@ -33,6 +33,7 @@ enum RoomPlanExporter {
 
     @MainActor
     private static func renderOrbitViews(_ url: URL, count: Int = viewCount) async throws -> [UIImage] {
+        await Task.yield()
         try Task.checkCancellation()
         guard let scene = try? SCNScene(url: url, options: [.checkConsistency: false]) else {
             throw ExportError.unreadableScan
