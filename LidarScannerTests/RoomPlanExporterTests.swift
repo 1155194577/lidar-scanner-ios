@@ -19,6 +19,24 @@ final class RoomPlanExporterTests: XCTestCase {
         XCTAssertEqual(document.pageCount, 2)
         XCTAssertEqual(document.page(at: 0)?.bounds(for: .mediaBox).size, CGSize(width: 612, height: 792))
         XCTAssertEqual(document.documentAttributes?[PDFDocumentAttribute.titleAttribute] as? String, scan.name)
+        for pageIndex in 0..<document.pageCount {
+            let page = try XCTUnwrap(document.page(at: pageIndex))
+            let bounds = page.bounds(for: .mediaBox)
+            let sampleSize = 256
+            let sampleRect = CGRect(x: 0, y: 0, width: CGFloat(sampleSize), height: CGFloat(sampleSize))
+            let context = try XCTUnwrap(CGContext(
+                data: nil, width: sampleSize, height: sampleSize, bitsPerComponent: 8, bytesPerRow: sampleSize,
+                space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue
+            ))
+            context.setFillColor(gray: 1, alpha: 1)
+            context.fill(sampleRect)
+            context.scaleBy(x: sampleRect.width / bounds.width, y: sampleRect.height / bounds.height)
+            page.draw(with: .mediaBox, to: context)
+            let pixels = try XCTUnwrap(context.data).assumingMemoryBound(to: UInt8.self)
+            let samples = UnsafeBufferPointer(start: pixels, count: context.bytesPerRow * sampleSize)
+            let hasContent = withExtendedLifetime(context) { samples.contains { $0 < 245 } }
+            XCTAssertTrue(hasContent, "PDF page \(pageIndex + 1) should not be blank.")
+        }
 
         let image = try await RoomPlanExporter.exportImage(scan: scan)
         defer { try? FileManager.default.removeItem(at: image.deletingLastPathComponent()) }
