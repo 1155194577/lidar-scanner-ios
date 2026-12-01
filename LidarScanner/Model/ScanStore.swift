@@ -5,6 +5,7 @@ enum ScanKind: String, CaseIterable {
     case object = "Object"
     case photo = "Photo Print"
     case face = "Face Print"
+    case sketch = "Sketch"
 
     var systemImage: String {
         switch self {
@@ -12,11 +13,15 @@ enum ScanKind: String, CaseIterable {
         case .object: return "cube"
         case .photo: return "camera.viewfinder"
         case .face: return "face.smiling"
+        case .sketch: return "pencil.and.outline"
         }
     }
 
     /// Prints made straight from the camera, saved as STLs without a source scan.
-    var isStandalonePrint: Bool { self == .photo || self == .face }
+    var isStandalonePrint: Bool { self == .photo || self == .face || self == .sketch }
+
+    /// Library folder name for standalone prints; "Sketch" would pluralise to "Sketchs".
+    var folderName: String { self == .sketch ? "Sketches" : "\(rawValue)s" }
 }
 
 struct ScanFile: Identifiable, Hashable {
@@ -42,7 +47,7 @@ final class ScanStore: ObservableObject {
     let directory: URL
     private let fileManager: FileManager
     private func printDirectory(for kind: ScanKind) -> URL {
-        directory.appendingPathComponent("\(kind.rawValue)s", isDirectory: true)
+        directory.appendingPathComponent(kind.folderName, isDirectory: true)
     }
 
     init(directory: URL? = nil, fileManager: FileManager = .default) {
