@@ -120,26 +120,40 @@ enum SketchImageProcessor {
             return Int(gray.values[Int(y) * gray.width + Int(x)])
         }
 
-        var lighterEdges = 0, darkerEdges = 0
+        var lighterEdges = 0, darkerEdges = 0, borderEdges = 0
         for ((a, b), length) in zip(edges, lengths) {
             let dx = b.x - a.x, dy = b.y - a.y
             let inward: CGFloat = (-dy * (center.x - a.x) + dx * (center.y - a.y)) > 0 ? 1 : -1
             let offsetX = -inward * dy / length * distance, offsetY = inward * dx / length * distance
-            var brighterInside = 0, darkerInside = 0
+            var brighterInside = 0, darkerInside = 0, againstBorder = 0
             for index in 1...7 {
                 let t = CGFloat(index) / 8
                 let x = a.x + dx * t, y = a.y + dy * t
-                guard let inside = sample(x: x + offsetX, y: y + offsetY),
-                      let outside = sample(x: x - offsetX, y: y - offsetY),
-                      let fartherOutside = sample(x: x - 2 * offsetX, y: y - 2 * offsetY) else { continue }
-                if inside - max(outside, fartherOutside) >= 24 { brighterInside += 1 }
-                if min(outside, fartherOutside) - inside >= 24 { darkerInside += 1 }
+                guard let inside = sample(x: x + offsetX, y: y + offsetY) else { continue }
+                guard let outside = sample(x: x - offsetX, y: y - offsetY) else {
+                    againstBorder += 1
+                    continue
+                }
+                let fartherOutside = sample(x: x - 2 * offsetX, y: y - 2 * offsetY)
+                if inside - max(outside, fartherOutside ?? outside) >= 24 {
+                    brighterInside += 1
+                } else if min(outside, fartherOutside ?? outside) - inside >= 24 {
+                    darkerInside += 1
+                } else if fartherOutside == nil {
+                    againstBorder += 1
+                }
             }
-            if brighterInside >= 5 { lighterEdges += 1 }
-            if darkerInside >= 5 { darkerEdges += 1 }
+            if brighterInside > darkerInside, brighterInside + againstBorder >= 5 {
+                lighterEdges += 1
+            } else if darkerInside > brighterInside, darkerInside + againstBorder >= 5 {
+                darkerEdges += 1
+            } else if againstBorder >= 5 {
+                borderEdges += 1
+            }
         }
-        if lighterEdges >= 3 { return .lighter }
-        if darkerEdges >= 3 { return .darker }
+        // Image borders do not supply polarity; some measured contrast must still agree.
+        if lighterEdges > darkerEdges, lighterEdges + borderEdges >= 3 { return .lighter }
+        if darkerEdges > lighterEdges, darkerEdges + borderEdges >= 3 { return .darker }
         return nil
     }
 

@@ -199,6 +199,15 @@ final class SketchImageProcessorTests: XCTestCase {
         XCTAssertTrue(SketchImageProcessor.looksLikePage(gray: (values, width, height), corners: candidateCorners))
     }
 
+    func testTightlyFramedPageRecognizedAtImageEdges() {
+        let width = 200, height = 160
+        var values = [UInt8](repeating: 70, count: width * height)
+        for y in 0..<130 { for x in 0..<194 { values[y * width + x] = 220 } }
+        let corners = [CGPoint(x: 0, y: 0), CGPoint(x: 194, y: 0),
+                       CGPoint(x: 194, y: 130), CGPoint(x: 0, y: 130)]
+        XCTAssertTrue(SketchImageProcessor.looksLikePage(gray: (values, width, height), corners: corners))
+    }
+
     func testThinHorizontalLineSurvivesFraming() throws {
         let data = try png(paper: 240, ink: [(49...49, 50...949, 0)], width: 1000, height: 100)
         let output = try SketchImageProcessor.process(data)
