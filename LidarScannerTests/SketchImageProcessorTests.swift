@@ -152,6 +152,9 @@ final class SketchImageProcessorTests: XCTestCase {
         for y in 65...75 { for x in 15...25 { values[y * width + x] = 0 } }
         let gray = (values, width, height)
         XCTAssertFalse(SketchImageProcessor.looksLikePage(gray: gray, corners: candidateCorners))
+        let insetCorners = [CGPoint(x: 44, y: 34), CGPoint(x: 156, y: 34),
+                            CGPoint(x: 156, y: 126), CGPoint(x: 44, y: 126)]
+        XCTAssertFalse(SketchImageProcessor.looksLikePage(gray: gray, corners: insetCorners))
 
         let output = try SketchImageProcessor.process(png(gray))
         let pixels = try XCTUnwrap(output.dataProvider?.data) as Data

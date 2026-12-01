@@ -114,7 +114,9 @@ enum SketchImageProcessor {
                 let t = CGFloat(index) / 8
                 let x = a.x + dx * t, y = a.y + dy * t
                 if let inside = sample(x: x + offsetX, y: y + offsetY),
-                   let outside = sample(x: x - offsetX, y: y - offsetY), inside - outside >= 24 {
+                   let outside = sample(x: x - offsetX, y: y - offsetY),
+                   let fartherOutside = sample(x: x - 2 * offsetX, y: y - 2 * offsetY),
+                   inside - max(outside, fartherOutside) >= 24 {
                     brighterInside += 1
                 }
             }
