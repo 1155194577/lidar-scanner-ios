@@ -160,10 +160,56 @@ enum SketchImageProcessor {
                                          stride: 1, lineStep: gray.width, radius: radius, prefer: <=)
         let paper = localExtrema(horizontalMin, lineCount: gray.width, length: gray.height,
                                  stride: gray.width, lineStep: 1, radius: radius, prefer: <=)
-        let normalized = zip(gray.values, paper).map { value, level in
-            UInt8(clamping: Int(value) * 255 / max(1, Int(level)))
+        let brightPaper = brightPaperLevel(paper)
+        let darkCutoff = UInt8(Int(brightPaper) * 2 / 3)
+        let edgeShadows = darkPaperConnectedToBorder(paper, width: gray.width, height: gray.height, cutoff: darkCutoff)
+        let normalized = gray.values.indices.map { index in
+            // Dark regions surrounded by brighter paper may be fills too wide for closing.
+            let level = paper[index] < darkCutoff && !edgeShadows[index] ? brightPaper : paper[index]
+            return UInt8(clamping: Int(gray.values[index]) * 255 / max(1, Int(level)))
         }
         return (normalized, gray.width, gray.height)
+    }
+
+    private static func brightPaperLevel(_ values: [UInt8]) -> UInt8 {
+        var histogram = [Int](repeating: 0, count: 256)
+        for value in values { histogram[Int(value)] += 1 }
+        let rank = values.count - values.count / 10
+        var count = 0
+        for level in histogram.indices {
+            count += histogram[level]
+            if count >= rank { return UInt8(level) }
+        }
+        return 0
+    }
+
+    private static func darkPaperConnectedToBorder(_ paper: [UInt8], width: Int, height: Int, cutoff: UInt8) -> [Bool] {
+        var visited = [Bool](repeating: false, count: paper.count)
+        var queue = [Int]()
+        func enqueue(_ index: Int) {
+            guard !visited[index], paper[index] < cutoff else { return }
+            visited[index] = true
+            queue.append(index)
+        }
+        for x in 0..<width {
+            enqueue(x)
+            enqueue((height - 1) * width + x)
+        }
+        for y in 0..<height {
+            enqueue(y * width)
+            enqueue((y + 1) * width - 1)
+        }
+        var next = 0
+        while next < queue.count {
+            let index = queue[next]
+            next += 1
+            let x = index % width
+            if x > 0 { enqueue(index - 1) }
+            if x + 1 < width { enqueue(index + 1) }
+            if index >= width { enqueue(index - width) }
+            if index + width < paper.count { enqueue(index + width) }
+        }
+        return visited
     }
 
     private static func localExtrema(_ input: [UInt8], lineCount: Int, length: Int, stride: Int, lineStep: Int,

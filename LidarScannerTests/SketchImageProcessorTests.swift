@@ -140,6 +140,16 @@ final class SketchImageProcessorTests: XCTestCase {
         XCTAssertEqual(pixels[(output.height / 2) * output.bytesPerRow + (output.width / 2) * 4], 0)
     }
 
+    func testIlluminationNormalizationKeepsLargeDarkFill() throws {
+        let data = try png(paper: 240, ink: [(35...124, 55...144, 60)])
+        let output = try SketchImageProcessor.process(data)
+        let pixels = try XCTUnwrap(output.dataProvider?.data) as Data
+        let middle = (output.height / 2) * output.bytesPerRow
+        XCTAssertEqual(pixels[middle + (output.width / 2) * 4], 0)
+        XCTAssertGreaterThan((0..<output.width).filter { pixels[middle + $0 * 4] == 0 }.count, 400)
+        XCTAssertEqual(pixels[0], 128)
+    }
+
     private let candidateCorners = [CGPoint(x: 40, y: 30), CGPoint(x: 160, y: 30),
                                     CGPoint(x: 160, y: 130), CGPoint(x: 40, y: 130)]
 
