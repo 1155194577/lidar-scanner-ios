@@ -22,7 +22,13 @@ final class SketchImageProcessorTests: XCTestCase {
                 for x in stroke.xRange { gray[y * width + x] = stroke.value }
             }
         }
-        let context = CGContext(data: &gray, width: width, height: height, bitsPerComponent: 8,
+        return try png((gray, width, height))
+    }
+
+    private func png(_ gray: SketchImageProcessor.GrayImage) throws -> Data {
+        let (_, width, height) = gray
+        var values = gray.values
+        let context = CGContext(data: &values, width: width, height: height, bitsPerComponent: 8,
                                 bytesPerRow: width, space: CGColorSpaceCreateDeviceGray(),
                                 bitmapInfo: CGImageAlphaInfo.none.rawValue)!
         let image = context.makeImage()!
@@ -98,6 +104,80 @@ final class SketchImageProcessorTests: XCTestCase {
         XCTAssertThrowsError(try SketchImageProcessor.process(data)) { error in
             XCTAssertEqual(error as? SketchImageProcessor.Failure, .noDrawing)
         }
+    }
+
+    private func shadedPaper() -> SketchImageProcessor.GrayImage {
+        let width = 200, height = 160
+        let values = (0..<(width * height)).map { pixel -> UInt8 in
+            let x = pixel % width
+            return x < width / 2 ? UInt8(120 + x / 10) : UInt8(230 + x / 20)
+        }
+        return (values, width, height)
+    }
+
+    func testShadedDrawingBoundsExcludeShadow() throws {
+        var gray = shadedPaper()
+        for y in 35...44 { for x in 70...129 { gray.values[y * gray.width + x] = 30 } }
+        let normalized = SketchImageProcessor.normalizedIllumination(gray)
+        let threshold = SketchImageProcessor.inkThreshold(values: normalized.values)
+        XCTAssertEqual(SketchImageProcessor.inkBox(values: normalized.values, width: gray.width,
+                                                    height: gray.height, threshold: threshold),
+                       CGRect(x: 70, y: 35, width: 60, height: 10))
+        XCTAssertNoThrow(try SketchImageProcessor.process(png(gray)))
+    }
+
+    func testShadedBlankPageThrowsNoDrawing() throws {
+        let data = try png(shadedPaper())
+        XCTAssertThrowsError(try SketchImageProcessor.process(data)) { error in
+            XCTAssertEqual(error as? SketchImageProcessor.Failure, .noDrawing)
+        }
+    }
+
+    func testIlluminationNormalizationKeepsSolidBlackInk() throws {
+        let data = try png(paper: 240, ink: [(30...119, 40...149, 0)])
+        let output = try SketchImageProcessor.process(data)
+        let pixels = try XCTUnwrap(output.dataProvider?.data) as Data
+        XCTAssertEqual(pixels[(output.height / 2) * output.bytesPerRow + (output.width / 2) * 4], 0)
+    }
+
+    private let candidateCorners = [CGPoint(x: 40, y: 30), CGPoint(x: 160, y: 30),
+                                    CGPoint(x: 160, y: 130), CGPoint(x: 40, y: 130)]
+
+    func testInkRectangleDoesNotCropMarksOutside() throws {
+        let width = 200, height = 160
+        var values = [UInt8](repeating: 240, count: width * height)
+        for y in 30...130 { for x in 40...160 where x < 42 || x > 158 || y < 32 || y > 128 {
+            values[y * width + x] = 0
+        } }
+        for y in 65...75 { for x in 15...25 { values[y * width + x] = 0 } }
+        let gray = (values, width, height)
+        XCTAssertFalse(SketchImageProcessor.looksLikePage(gray: gray, corners: candidateCorners))
+
+        let output = try SketchImageProcessor.process(png(gray))
+        let pixels = try XCTUnwrap(output.dataProvider?.data) as Data
+        let stride = output.bytesPerRow
+        XCTAssertTrue((0..<output.height).contains { y in
+            (0..<(output.width / 6)).contains { x in pixels[y * stride + x * 4] == 0 }
+        })
+        // The outside mark is separated from the rectangular outline by a blank column.
+        XCTAssertTrue((0..<output.height).allSatisfy { pixels[$0 * stride + (output.width / 5) * 4] == 128 })
+    }
+
+    func testPageBoundaryRecognizedAgainstDarkerBackground() {
+        let width = 200, height = 160
+        var values = [UInt8](repeating: 70, count: width * height)
+        for y in 30..<130 { for x in 40..<160 { values[y * width + x] = 220 } }
+        XCTAssertTrue(SketchImageProcessor.looksLikePage(gray: (values, width, height), corners: candidateCorners))
+    }
+
+    func testThinHorizontalLineSurvivesFraming() throws {
+        let data = try png(paper: 240, ink: [(49...49, 50...949, 0)], width: 1000, height: 100)
+        let output = try SketchImageProcessor.process(data)
+        let pixels = try XCTUnwrap(output.dataProvider?.data) as Data
+        let middle = (output.height / 2) * output.bytesPerRow
+        XCTAssertEqual(pixels[middle + (output.width / 2) * 4], 0)
+        XCTAssertGreaterThan((0..<output.width).filter { pixels[middle + $0 * 4] == 0 }.count, 400)
+        XCTAssertEqual(pixels[0], 128)
     }
 
     func testProcessUsesCameraOrientation() throws {
