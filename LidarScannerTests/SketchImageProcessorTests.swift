@@ -1,7 +1,4 @@
-import CoreImage
-import CoreImage.CIFilterBuiltins
 import UIKit
-import Vision
 import XCTest
 @testable import LidarScanner
 
@@ -154,13 +151,27 @@ final class SketchImageProcessorTests: XCTestCase {
 
     func testIlluminationNormalizationKeepsLargeDarkFill() throws {
         let data = try png(paper: 240, ink: [(35...124, 55...144, 60)])
-        try printCropDiagnostics(data, fixture: "fill")
         let output = try SketchImageProcessor.process(data)
         let pixels = try XCTUnwrap(output.dataProvider?.data) as Data
         let middle = (output.height / 2) * output.bytesPerRow
         XCTAssertEqual(pixels[middle + (output.width / 2) * 4], 0)
         XCTAssertGreaterThan((0..<output.width).filter { pixels[middle + $0 * 4] == 0 }.count, 400)
         XCTAssertEqual(pixels[0], 128)
+    }
+
+    func testDarkerCropRequiresInkAwayFromItsPerimeter() {
+        let size = 91
+        var values = [UInt8](repeating: 60, count: size * size)
+        for p in 0..<size {
+            values[p] = 180
+            values[(size - 1) * size + p] = 180
+            values[p * size] = 180
+            values[(p + 1) * size - 1] = 180
+        }
+        XCTAssertFalse(SketchImageProcessor.hasInteriorInk((values, size, size)))
+        for x in 25..<65 { values[45 * size + x] = 0 }
+        XCTAssertTrue(SketchImageProcessor.hasInteriorInk((values, size, size)))
+        XCTAssertFalse(SketchImageProcessor.hasInteriorInk(([UInt8](repeating: 60, count: 9), 3, 3)))
     }
 
     private let candidateCorners = [CGPoint(x: 40, y: 30), CGPoint(x: 160, y: 30),
@@ -178,10 +189,11 @@ final class SketchImageProcessorTests: XCTestCase {
         let insetCorners = [CGPoint(x: 44, y: 34), CGPoint(x: 156, y: 34),
                             CGPoint(x: 156, y: 126), CGPoint(x: 44, y: 126)]
         XCTAssertFalse(SketchImageProcessor.looksLikePage(gray: gray, corners: insetCorners))
+        let outsideCorners = [CGPoint(x: 37.13, y: 27.22), CGPoint(x: 163.84, y: 27.22),
+                              CGPoint(x: 163.72, y: 133.32), CGPoint(x: 37.30, y: 133.84)]
+        XCTAssertFalse(SketchImageProcessor.looksLikePage(gray: gray, corners: outsideCorners))
 
-        let data = try png(gray)
-        try printCropDiagnostics(data, fixture: "outline")
-        let output = try SketchImageProcessor.process(data)
+        let output = try SketchImageProcessor.process(png(gray))
         let pixels = try XCTUnwrap(output.dataProvider?.data) as Data
         let stride = output.bytesPerRow
         XCTAssertTrue((0..<output.height).contains { y in
@@ -189,70 +201,6 @@ final class SketchImageProcessorTests: XCTestCase {
         })
         // The outside mark is separated from the rectangular outline by a blank column.
         XCTAssertTrue((0..<output.height).allSatisfy { pixels[$0 * stride + (output.width / 5) * 4] == 128 })
-    }
-
-    private func printCropDiagnostics(_ data: Data, fixture: String) throws {
-        let oriented = try XCTUnwrap(CIImage(data: data, options: [.applyOrientationProperty: true]))
-        let image = oriented.transformed(by: CGAffineTransform(translationX: -oriented.extent.minX,
-                                                                 y: -oriented.extent.minY))
-        func gray(_ image: CIImage) throws -> SketchImageProcessor.GrayImage {
-            let rendered = try XCTUnwrap(CIContext().createCGImage(image, from: image.extent))
-            let width = Int(image.extent.width.rounded()), height = Int(image.extent.height.rounded())
-            var values = [UInt8](repeating: 0, count: width * height)
-            let drawn = values.withUnsafeMutableBytes { pointer -> Bool in
-                guard let context = CGContext(data: pointer.baseAddress, width: width, height: height,
-                                              bitsPerComponent: 8, bytesPerRow: width,
-                                              space: CGColorSpaceCreateDeviceGray(),
-                                              bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return false }
-                context.draw(rendered, in: CGRect(x: 0, y: 0, width: width, height: height))
-                return true
-            }
-            XCTAssertTrue(drawn)
-            return (values, width, height)
-        }
-        func printInk(_ image: CIImage, label: String) throws {
-            let processed = SketchImageProcessor.normalizedIllumination(try gray(image))
-            let threshold = SketchImageProcessor.inkThreshold(values: processed.values)
-            let bounds = threshold.flatMap {
-                SketchImageProcessor.inkBox(values: processed.values, width: processed.width,
-                                            height: processed.height, threshold: $0)
-            }
-            print("SKETCH-CROP \(fixture) \(label): extent=\(image.extent) threshold=\(String(describing: threshold)) bounds=\(String(describing: bounds))")
-        }
-        let fullGray = try gray(image)
-        try printInk(image, label: "full")
-        let request = VNDetectRectanglesRequest()
-        request.minimumConfidence = 0.6
-        request.minimumSize = 0.3
-        request.minimumAspectRatio = 0.3
-        request.maximumAspectRatio = 1.0
-        request.quadratureTolerance = 25
-        request.maximumObservations = 8
-        try VNImageRequestHandler(ciImage: image).perform([request])
-        var firstAccepted = true
-        for candidate in (request.results ?? []).sorted(by: { $0.confidence > $1.confidence }) {
-            let normalized = [candidate.topLeft, candidate.topRight, candidate.bottomRight, candidate.bottomLeft]
-            let corners = normalized.map {
-                CGPoint(x: $0.x * CGFloat(fullGray.width), y: (1 - $0.y) * CGFloat(fullGray.height))
-            }
-            let accepted = SketchImageProcessor.looksLikePage(gray: fullGray, corners: corners)
-            print("SKETCH-CROP \(fixture) confidence=\(candidate.confidence) corners=\(corners) looksLikePage=\(accepted)")
-            if accepted && firstAccepted {
-                firstAccepted = false
-                let filter = CIFilter.perspectiveCorrection()
-                filter.inputImage = image
-                let points = normalized.map {
-                    CGPoint(x: $0.x * image.extent.width, y: $0.y * image.extent.height)
-                }
-                filter.topLeft = points[0]
-                filter.topRight = points[1]
-                filter.bottomRight = points[2]
-                filter.bottomLeft = points[3]
-                if let corrected = filter.outputImage {
-                    try printInk(corrected, label: "first accepted crop")
-                }
-            }
-        }
     }
 
     func testPageBoundaryRecognizedAgainstDarkerBackground() {

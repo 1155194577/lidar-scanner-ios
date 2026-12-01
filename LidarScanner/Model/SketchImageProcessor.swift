@@ -48,8 +48,10 @@ enum SketchImageProcessor {
         let page = oriented.transformed(by: CGAffineTransform(translationX: -oriented.extent.minX, y: -oriented.extent.minY))
         let grayscalePage = try grayscale(page)
         if let (corrected, polarity) = straightened(page, gray: grayscalePage) {
-            if let output = try framedDrawing(grayscale(corrected)) { return output }
-            // A featureless dark quadrilateral may itself be the ink on a lighter page.
+            let correctedGray = try grayscale(corrected)
+            if polarity == .lighter || hasInteriorInk(correctedGray) {
+                if let output = framedDrawing(correctedGray) { return output }
+            }
             if polarity == .lighter { throw Failure.noDrawing }
         }
         guard let output = framedDrawing(grayscalePage) else { throw Failure.noDrawing }
@@ -63,6 +65,20 @@ enum SketchImageProcessor {
             return nil
         }
         return framed(gray: gray, inkBox: inkBox, threshold: threshold)
+    }
+
+    // On a darker candidate, ink along its resampled perimeter alone can be the outline of a filled shape.
+    static func hasInteriorInk(_ gray: GrayImage) -> Bool {
+        let margin = max(2, min(gray.width, gray.height) / 50)
+        let width = gray.width - 2 * margin, height = gray.height - 2 * margin
+        guard width > 0, height > 0 else { return false }
+        var interior = [UInt8]()
+        interior.reserveCapacity(width * height)
+        for y in margin..<(gray.height - margin) {
+            let start = y * gray.width + margin
+            interior.append(contentsOf: gray.values[start..<(start + width)])
+        }
+        return inkThreshold(values: normalizedIllumination((interior, width, height)).values) != nil
     }
 
     private enum PagePolarity { case lighter, darker }
@@ -129,15 +145,16 @@ enum SketchImageProcessor {
             for index in 1...7 {
                 let t = CGFloat(index) / 8
                 let x = a.x + dx * t, y = a.y + dy * t
-                guard let inside = sample(x: x + offsetX, y: y + offsetY) else { continue }
+                guard let inside = sample(x: x + offsetX, y: y + offsetY),
+                      let fartherInside = sample(x: x + 2 * offsetX, y: y + 2 * offsetY) else { continue }
                 guard let outside = sample(x: x - offsetX, y: y - offsetY) else {
                     againstBorder += 1
                     continue
                 }
                 let fartherOutside = sample(x: x - 2 * offsetX, y: y - 2 * offsetY)
-                if inside - max(outside, fartherOutside ?? outside) >= 24 {
+                if min(inside, fartherInside) - max(outside, fartherOutside ?? outside) >= 24 {
                     brighterInside += 1
-                } else if min(outside, fartherOutside ?? outside) - inside >= 24 {
+                } else if min(outside, fartherOutside ?? outside) - max(inside, fartherInside) >= 24 {
                     darkerInside += 1
                 } else if fartherOutside == nil {
                     againstBorder += 1
