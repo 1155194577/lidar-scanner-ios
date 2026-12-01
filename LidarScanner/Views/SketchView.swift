@@ -9,7 +9,7 @@ struct SketchView: View {
     @State private var sourceImage: UIImage?
     @State private var processedImage: CGImage?
     @State private var heightMM: Double = 100
-    @State private var showsLibrary = false
+    @State private var libraryPhoto: PhotosPickerItem?
     @State private var showsCamera = false
     @State private var building = false
     @State private var error: String?
@@ -19,9 +19,7 @@ struct SketchView: View {
             VStack(spacing: 20) {
                 imageArea
                 HStack(spacing: 12) {
-                    Button {
-                        showsLibrary = true
-                    } label: {
+                    PhotosPicker(selection: $libraryPhoto, matching: .images) {
                         Label("Photo Library", systemImage: "photo.on.rectangle")
                             .frame(maxWidth: .infinity)
                     }
@@ -73,17 +71,30 @@ struct SketchView: View {
         }
         .navigationTitle("Sketch to 3D")
         .onAppear(perform: loadFixtureIfNeeded)
-        .sheet(isPresented: $showsLibrary) {
-            SketchImagePicker(source: .photoLibrary) { image in
+        .task(id: libraryPhoto) {
+            guard let item = libraryPhoto else { return }
+            do {
+                let data = try await item.loadTransferable(type: Data.self)
+                guard !Task.isCancelled, item == libraryPhoto else { return }
+                guard let data, let image = UIImage(data: data) else {
+                    throw SketchImageProcessor.Failure.unreadablePhoto
+                }
                 setSource(image)
+            } catch {
+                guard !Task.isCancelled, item == libraryPhoto else { return }
+                self.error = error.localizedDescription
             }
+            libraryPhoto = nil
         }
         .sheet(isPresented: $showsCamera) {
-            SketchImagePicker(source: .camera) { image in
+            SketchCameraPicker { image in
+                showsCamera = false
+                guard let image else { return }
+                libraryPhoto = nil
                 setSource(image)
             }
         }
-        .alert("Couldn't read the drawing", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
+        .alert("Couldn't build the model", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
             Button("OK", role: .cancel) {}
         } message: {
             Text(error ?? "")
@@ -166,15 +177,14 @@ struct SketchView: View {
     }
 
     @MainActor
-    @MainActor
     private func build() async {
         guard let image = sourceImage else { return }
         building = true
         defer { building = false }
         do {
-            let data = image.pngData() ?? image.jpegData(compressionQuality: 0.9) ?? Data()
-            let processed = try SketchImageProcessor.process(data)
+            let processed = try SketchImageProcessor.process(image)
             processedImage = processed
+            guard onDeviceModel.state == .ready else { throw OnDeviceTripoSR.Failure.modelsMissing }
             PrintJobManager.shared.startOnDeviceSketch(processed: processed, heightMM: heightMM, name: Self.fileName())
         } catch {
             self.error = error.localizedDescription
@@ -189,14 +199,12 @@ struct SketchView: View {
     }
 }
 
-/// Camera or library picker that hands back a single UIImage.
-struct SketchImagePicker: UIViewControllerRepresentable {
-    let source: UIImagePickerController.SourceType
+private struct SketchCameraPicker: UIViewControllerRepresentable {
     let onImage: (UIImage?) -> Void
 
     func makeUIViewController(context: Context) -> UIImagePickerController {
         let picker = UIImagePickerController()
-        picker.sourceType = source
+        picker.sourceType = .camera
         picker.delegate = context.coordinator
         return picker
     }

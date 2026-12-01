@@ -70,6 +70,7 @@ final class LidarScannerUITests: XCTestCase {
         XCTAssertTrue(app.buttons["buildSketchButton"].waitForExistence(timeout: 10))
         app.buttons["buildSketchButton"].tap()
         XCTAssertTrue(app.alerts.firstMatch.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.alerts.staticTexts["No drawing found. Use dark lines on plain paper and fill the frame with the page."].exists)
         app.buttons["OK"].tap()
         XCTAssertTrue(app.buttons["buildSketchButton"].waitForExistence(timeout: 5))
     }
@@ -87,7 +88,7 @@ final class LidarScannerUITests: XCTestCase {
     }
 
     private static func gray(_ level: CGFloat) -> CGColor {
-        CGColor(colorSpace: CGColorSpaceCreateDeviceGray(), components: [level / 255])!
+        CGColor(colorSpace: CGColorSpaceCreateDeviceGray(), components: [level / 255, 1])!
     }
 
     func testRoomScanExplainsMissingLiDAR() {

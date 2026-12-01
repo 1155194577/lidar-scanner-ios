@@ -1,7 +1,8 @@
 import CoreImage
+import CoreImage.CIFilterBuiltins
 import Foundation
-import Vision
 import UIKit
+import Vision
 
 /// Turns a photo of a drawing on paper into a TripoSR input image: the ink becomes the object,
 /// framed like `OnDeviceTripoSR.preprocess` produces (centred at 85 % of a 512 x 512 frame, on 50 % grey).
@@ -21,6 +22,27 @@ enum SketchImageProcessor {
         guard let oriented = CIImage(data: photo, options: [.applyOrientationProperty: true]) else {
             throw Failure.unreadablePhoto
         }
+        return try process(oriented)
+    }
+
+    static func process(_ photo: UIImage) throws -> CGImage {
+        guard let image = photo.cgImage else { throw Failure.unreadablePhoto }
+        let exif: Int32
+        switch photo.imageOrientation {
+        case .up: exif = 1
+        case .upMirrored: exif = 2
+        case .down: exif = 3
+        case .downMirrored: exif = 4
+        case .leftMirrored: exif = 5
+        case .right: exif = 6
+        case .rightMirrored: exif = 7
+        case .left: exif = 8
+        @unknown default: exif = 1
+        }
+        return try process(CIImage(cgImage: image).oriented(forExifOrientation: exif))
+    }
+
+    private static func process(_ oriented: CIImage) throws -> CGImage {
         var page = oriented.transformed(by: CGAffineTransform(translationX: -oriented.extent.minX, y: -oriented.extent.minY))
         if let straightened = straightened(page) {
             page = straightened.transformed(by: CGAffineTransform(translationX: -straightened.extent.minX, y: -straightened.extent.minY))
@@ -49,7 +71,7 @@ enum SketchImageProcessor {
         func absolute(_ normalized: CGPoint) -> CGPoint {
             CGPoint(x: extent.minX + normalized.x * extent.width, y: extent.minY + normalized.y * extent.height)
         }
-        let correction = CIPerspectiveCorrection()
+        let correction = CIFilter.perspectiveCorrection()
         correction.inputImage = image
         correction.topLeft = absolute(rectangle.topLeft)
         correction.topRight = absolute(rectangle.topRight)
@@ -111,7 +133,8 @@ enum SketchImageProcessor {
 
     /// Bounding box of ink (values at or below `threshold`), in pixel coordinates with origin top left.
     static func inkBox(values: [UInt8], width: Int, height: Int, threshold: UInt8) -> CGRect? {
-        guard width > 0, height > 0, values.count == width * height else { return nil }
+        guard width > 0, height > 0, values.count == width * height,
+              values.contains(where: { $0 > threshold }) else { return nil }
         var minX = width, minY = height, maxX = -1, maxY = -1
         for y in 0..<height {
             let row = y * width
@@ -126,7 +149,19 @@ enum SketchImageProcessor {
 
     /// Renders the binarized drawing framed like the TripoSR input: the ink bounding box centred
     /// at `OnDeviceTripoSR.foregroundRatio` of the frame, ink black, paper replaced by 50 % grey.
-    static func framed(gray: (values: [UInt8], width: Int, height: Int), inkBox: CGRect, threshold: UInt8) -> CGImage {
+    private static func framed(gray: (values: [UInt8], width: Int, height: Int), inkBox: CGRect, threshold: UInt8) -> CGImage {
+        let size = OnDeviceTripoSR.imageSize
+        var rgba = framedPixels(gray: gray, inkBox: inkBox, threshold: threshold)
+        return rgba.withUnsafeMutableBytes { pointer -> CGImage in
+            let context = CGContext(data: pointer.baseAddress, width: size, height: size,
+                                    bitsPerComponent: 8, bytesPerRow: size * 4,
+                                    space: CGColorSpaceCreateDeviceRGB(),
+                                    bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+            return context.makeImage()!
+        }
+    }
+
+    private static func framedPixels(gray: (values: [UInt8], width: Int, height: Int), inkBox: CGRect, threshold: UInt8) -> [UInt8] {
         let size = OnDeviceTripoSR.imageSize
         let ratio = OnDeviceTripoSR.foregroundRatio
         let source = CGRect(x: 0, y: 0, width: gray.width, height: gray.height)
@@ -152,12 +187,6 @@ enum SketchImageProcessor {
                 }
             }
         }
-        return rgba.withUnsafeMutableBytes { pointer -> CGImage in
-            let context = CGContext(data: pointer.baseAddress, width: size, height: size,
-                                    bitsPerComponent: 8, bytesPerRow: size * 4,
-                                    space: CGColorSpaceCreateDeviceRGB(),
-                                    bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
-            return context.makeImage()!
-        }
+        return rgba
     }
 }

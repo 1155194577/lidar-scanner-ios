@@ -120,7 +120,11 @@ final class PrintJobManager: ObservableObject {
             jobs = saved.map { job in
                 var job = job
                 // An on-device build stops with the app, so it can't be resumed after a relaunch.
-                if job.onDevice, !job.isFinished { job.error = "Stopped before it finished. Take the photo again." }
+                if job.onDevice, !job.isFinished {
+                    job.error = job.kind == "sketch"
+                        ? "Stopped before it finished. Choose or photograph the drawing again."
+                        : "Stopped before it finished. Take the photo again."
+                }
                 return job
             }
         }

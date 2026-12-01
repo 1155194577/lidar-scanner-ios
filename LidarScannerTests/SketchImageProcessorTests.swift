@@ -1,3 +1,4 @@
+import UIKit
 import XCTest
 @testable import LidarScanner
 
@@ -29,8 +30,8 @@ final class SketchImageProcessorTests: XCTestCase {
     }
 
     /// Ink drawn more heavily at the top than the bottom, so any vertical flip shows up in the halves.
-    private let bigTopBlob = (yRange: 8...40, xRange: 20...62)
-    private let smallBottomBlob = (yRange: 120...128, xRange: 140...152)
+    private let bigTopBlob = (yRange: 8...40, xRange: 20...62, value: UInt8(0))
+    private let smallBottomBlob = (yRange: 120...128, xRange: 140...152, value: UInt8(0))
 
     func testOtsuSplitsBimodalHistogram() {
         var values = [UInt8](repeating: 240, count: 800)
@@ -90,6 +91,24 @@ final class SketchImageProcessorTests: XCTestCase {
         XCTAssertThrowsError(try SketchImageProcessor.process(data)) { error in
             XCTAssertEqual(error as? SketchImageProcessor.Failure, .noDrawing)
         }
+    }
+
+    func testUniformDarkPhotoThrowsNoDrawing() throws {
+        let data = try png(paper: 20, ink: [])
+        XCTAssertThrowsError(try SketchImageProcessor.process(data)) { error in
+            XCTAssertEqual(error as? SketchImageProcessor.Failure, .noDrawing)
+        }
+    }
+
+    func testProcessUsesCameraOrientation() throws {
+        let data = try png(paper: 255, ink: [bigTopBlob])
+        let unrotated = try XCTUnwrap(UIImage(data: data)?.cgImage)
+        let rotated = UIImage(cgImage: unrotated, scale: 1, orientation: .right)
+        let landscapeFrame = try SketchImageProcessor.process(data)
+        let portraitFrame = try SketchImageProcessor.process(rotated)
+        let landscapePixels = try XCTUnwrap(landscapeFrame.dataProvider?.data)
+        let portraitPixels = try XCTUnwrap(portraitFrame.dataProvider?.data)
+        XCTAssertNotEqual(landscapePixels as Data, portraitPixels as Data)
     }
 
     func testGarbageDataThrowsUnreadablePhoto() {
