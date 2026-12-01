@@ -7,6 +7,8 @@ import Vision
 /// Turns a photo of a drawing on paper into a TripoSR input image: the ink becomes the object,
 /// framed like `OnDeviceTripoSR.preprocess` produces (centred at 85 % of a 512 x 512 frame, on 50 % grey).
 enum SketchImageProcessor {
+    typealias GrayImage = (values: [UInt8], width: Int, height: Int)
+
     enum Failure: LocalizedError {
         case unreadablePhoto, noDrawing
 
@@ -43,20 +45,46 @@ enum SketchImageProcessor {
     }
 
     private static func process(_ oriented: CIImage) throws -> CGImage {
-        var page = oriented.transformed(by: CGAffineTransform(translationX: -oriented.extent.minX, y: -oriented.extent.minY))
-        if let straightened = straightened(page) {
-            page = straightened.transformed(by: CGAffineTransform(translationX: -straightened.extent.minX, y: -straightened.extent.minY))
+        let page = oriented.transformed(by: CGAffineTransform(translationX: -oriented.extent.minX, y: -oriented.extent.minY))
+        let grayscalePage = try grayscale(page)
+        if let (corrected, polarity) = straightened(page, gray: grayscalePage) {
+            let correctedGray = try grayscale(corrected)
+            if polarity == .lighter || hasInteriorInk(correctedGray) {
+                if let output = framedDrawing(correctedGray) { return output }
+            }
+            if polarity == .lighter { throw Failure.noDrawing }
         }
-        let gray = try grayscale(page)
-        let threshold = otsuThreshold(values: gray.values)
-        guard let inkBox = inkBox(values: gray.values, width: gray.width, height: gray.height, threshold: threshold) else {
-            throw Failure.noDrawing
+        guard let output = framedDrawing(grayscalePage) else { throw Failure.noDrawing }
+        return output
+    }
+
+    private static func framedDrawing(_ grayscalePage: GrayImage) -> CGImage? {
+        let gray = normalizedIllumination(grayscalePage)
+        guard let threshold = inkThreshold(values: gray.values),
+              let inkBox = inkBox(values: gray.values, width: gray.width, height: gray.height, threshold: threshold) else {
+            return nil
         }
         return framed(gray: gray, inkBox: inkBox, threshold: threshold)
     }
 
+    // On a darker candidate, ink along its resampled perimeter alone can be the outline of a filled shape.
+    static func hasInteriorInk(_ gray: GrayImage) -> Bool {
+        let margin = max(2, min(gray.width, gray.height) / 50)
+        let width = gray.width - 2 * margin, height = gray.height - 2 * margin
+        guard width > 0, height > 0 else { return false }
+        var interior = [UInt8]()
+        interior.reserveCapacity(width * height)
+        for y in margin..<(gray.height - margin) {
+            let start = y * gray.width + margin
+            interior.append(contentsOf: gray.values[start..<(start + width)])
+        }
+        return inkThreshold(values: normalizedIllumination((interior, width, height)).values) != nil
+    }
+
+    private enum PagePolarity { case lighter, darker }
+
     /// Looks for the page in the photo and perspective-corrects to it; returns nil when no clear rectangle is found.
-    private static func straightened(_ image: CIImage) -> CIImage? {
+    private static func straightened(_ image: CIImage, gray: GrayImage) -> (CIImage, PagePolarity)? {
         let handler = VNImageRequestHandler(ciImage: image)
         let request = VNDetectRectanglesRequest()
         request.minimumConfidence = 0.6
@@ -64,8 +92,17 @@ enum SketchImageProcessor {
         request.minimumAspectRatio = 0.3
         request.maximumAspectRatio = 1.0
         request.quadratureTolerance = 25
+        request.maximumObservations = 8
         try? handler.perform([request])
-        guard let rectangle = (request.results ?? []).max(by: { $0.confidence < $1.confidence }) else { return nil }
+        let candidates = (request.results ?? []).sorted { $0.confidence > $1.confidence }
+        let supported = candidates.lazy.compactMap { candidate -> (VNRectangleObservation, PagePolarity)? in
+            let corners = [candidate.topLeft, candidate.topRight, candidate.bottomRight, candidate.bottomLeft].map {
+                CGPoint(x: $0.x * CGFloat(gray.width), y: (1 - $0.y) * CGFloat(gray.height))
+            }
+            guard let polarity = pagePolarity(gray: gray, corners: corners) else { return nil }
+            return (candidate, polarity)
+        }
+        guard let (rectangle, polarity) = supported.first else { return nil }
 
         let extent = image.extent
         func absolute(_ normalized: CGPoint) -> CGPoint {
@@ -77,11 +114,68 @@ enum SketchImageProcessor {
         correction.topRight = absolute(rectangle.topRight)
         correction.bottomLeft = absolute(rectangle.bottomLeft)
         correction.bottomRight = absolute(rectangle.bottomRight)
-        return correction.outputImage
+        guard let output = correction.outputImage else { return nil }
+        return (output, polarity)
+    }
+
+    /// Samples both sides of each edge beyond the contour so an ink outline on paper isn't cropped as a page.
+    static func looksLikePage(gray: GrayImage, corners: [CGPoint]) -> Bool {
+        pagePolarity(gray: gray, corners: corners) != nil
+    }
+
+    private static func pagePolarity(gray: GrayImage, corners: [CGPoint]) -> PagePolarity? {
+        guard corners.count == 4 else { return nil }
+        let center = CGPoint(x: corners.map(\.x).reduce(0, +) / 4, y: corners.map(\.y).reduce(0, +) / 4)
+        let edges = zip(corners, Array(corners.dropFirst()) + [corners[0]])
+        let lengths = edges.map { hypot($1.x - $0.x, $1.y - $0.y) }
+        guard let shortest = lengths.min(), shortest >= 12 else { return nil }
+        let distance = max(3, shortest * 0.04)
+
+        func sample(x: CGFloat, y: CGFloat) -> Int? {
+            guard x >= 0, x < CGFloat(gray.width), y >= 0, y < CGFloat(gray.height) else { return nil }
+            return Int(gray.values[Int(y) * gray.width + Int(x)])
+        }
+
+        var lighterEdges = 0, darkerEdges = 0, borderEdges = 0
+        for ((a, b), length) in zip(edges, lengths) {
+            let dx = b.x - a.x, dy = b.y - a.y
+            let inward: CGFloat = (-dy * (center.x - a.x) + dx * (center.y - a.y)) > 0 ? 1 : -1
+            let offsetX = -inward * dy / length * distance, offsetY = inward * dx / length * distance
+            var brighterInside = 0, darkerInside = 0, againstBorder = 0
+            for index in 1...7 {
+                let t = CGFloat(index) / 8
+                let x = a.x + dx * t, y = a.y + dy * t
+                guard let inside = sample(x: x + offsetX, y: y + offsetY),
+                      let fartherInside = sample(x: x + 2 * offsetX, y: y + 2 * offsetY) else { continue }
+                guard let outside = sample(x: x - offsetX, y: y - offsetY) else {
+                    againstBorder += 1
+                    continue
+                }
+                let fartherOutside = sample(x: x - 2 * offsetX, y: y - 2 * offsetY)
+                if min(inside, fartherInside) - max(outside, fartherOutside ?? outside) >= 24 {
+                    brighterInside += 1
+                } else if min(outside, fartherOutside ?? outside) - max(inside, fartherInside) >= 24 {
+                    darkerInside += 1
+                } else if fartherOutside == nil {
+                    againstBorder += 1
+                }
+            }
+            if brighterInside > darkerInside, brighterInside + againstBorder >= 5 {
+                lighterEdges += 1
+            } else if darkerInside > brighterInside, darkerInside + againstBorder >= 5 {
+                darkerEdges += 1
+            } else if againstBorder >= 5 {
+                borderEdges += 1
+            }
+        }
+        // Image borders do not supply polarity; some measured contrast must still agree.
+        if lighterEdges > darkerEdges, lighterEdges + borderEdges >= 3 { return .lighter }
+        if darkerEdges > lighterEdges, darkerEdges + borderEdges >= 3 { return .darker }
+        return nil
     }
 
     /// 8-bit grayscale pixels, row-major with row 0 at the top, downscaled so the longest side is at most 1024.
-    static func grayscale(_ image: CIImage) throws -> (values: [UInt8], width: Int, height: Int) {
+    private static func grayscale(_ image: CIImage) throws -> GrayImage {
         let extent = image.extent
         guard extent.width >= 1, extent.height >= 1 else { throw Failure.unreadablePhoto }
         guard let rendered = CIContext(options: nil).createCGImage(image, from: extent) else {
@@ -102,6 +196,109 @@ enum SketchImageProcessor {
         }
         guard drawn else { throw Failure.unreadablePhoto }
         return (values, width, height)
+    }
+
+    static func normalizedIllumination(_ gray: GrayImage) -> GrayImage {
+        let radius = max(24, max(gray.width, gray.height) / 12)
+        // Closing fills dark strokes without averaging across a sharp shadow boundary.
+        let horizontalMax = localExtrema(gray.values, lineCount: gray.height, length: gray.width,
+                                         stride: 1, lineStep: gray.width, radius: radius, prefer: >=)
+        let localMax = localExtrema(horizontalMax, lineCount: gray.width, length: gray.height,
+                                    stride: gray.width, lineStep: 1, radius: radius, prefer: >=)
+        let horizontalMin = localExtrema(localMax, lineCount: gray.height, length: gray.width,
+                                         stride: 1, lineStep: gray.width, radius: radius, prefer: <=)
+        let paper = localExtrema(horizontalMin, lineCount: gray.width, length: gray.height,
+                                 stride: gray.width, lineStep: 1, radius: radius, prefer: <=)
+        let brightPaper = brightPaperLevel(paper)
+        let darkCutoff = UInt8(Int(brightPaper) * 2 / 3)
+        let edgeShadows = darkPaperConnectedToBorder(paper, width: gray.width, height: gray.height, cutoff: darkCutoff)
+        let normalized = gray.values.indices.map { index in
+            // Dark regions surrounded by brighter paper may be fills too wide for closing.
+            let level = paper[index] < darkCutoff && !edgeShadows[index] ? brightPaper : paper[index]
+            return UInt8(clamping: Int(gray.values[index]) * 255 / max(1, Int(level)))
+        }
+        return (normalized, gray.width, gray.height)
+    }
+
+    private static func brightPaperLevel(_ values: [UInt8]) -> UInt8 {
+        var histogram = [Int](repeating: 0, count: 256)
+        for value in values { histogram[Int(value)] += 1 }
+        let rank = values.count - values.count / 10
+        var count = 0
+        for level in histogram.indices {
+            count += histogram[level]
+            if count >= rank { return UInt8(level) }
+        }
+        return 0
+    }
+
+    private static func darkPaperConnectedToBorder(_ paper: [UInt8], width: Int, height: Int, cutoff: UInt8) -> [Bool] {
+        var visited = [Bool](repeating: false, count: paper.count)
+        var queue = [Int]()
+        func enqueue(_ index: Int) {
+            guard !visited[index], paper[index] < cutoff else { return }
+            visited[index] = true
+            queue.append(index)
+        }
+        for x in 0..<width {
+            enqueue(x)
+            enqueue((height - 1) * width + x)
+        }
+        for y in 0..<height {
+            enqueue(y * width)
+            enqueue((y + 1) * width - 1)
+        }
+        var next = 0
+        while next < queue.count {
+            let index = queue[next]
+            next += 1
+            let x = index % width
+            if x > 0 { enqueue(index - 1) }
+            if x + 1 < width { enqueue(index + 1) }
+            if index >= width { enqueue(index - width) }
+            if index + width < paper.count { enqueue(index + width) }
+        }
+        return visited
+    }
+
+    private static func localExtrema(_ input: [UInt8], lineCount: Int, length: Int, stride: Int, lineStep: Int,
+                                     radius: Int, prefer: (UInt8, UInt8) -> Bool) -> [UInt8] {
+        var output = [UInt8](repeating: 0, count: input.count)
+        var queue = [Int](repeating: 0, count: length)
+        for line in 0..<lineCount {
+            let start = line * lineStep
+            var head = 0, tail = 0, next = 0
+            for position in 0..<length {
+                while head < tail, queue[head] < position - radius { head += 1 }
+                let last = min(length - 1, position + radius)
+                while next <= last {
+                    let value = input[start + next * stride]
+                    while head < tail, prefer(value, input[start + queue[tail - 1] * stride]) { tail -= 1 }
+                    queue[tail] = next
+                    tail += 1
+                    next += 1
+                }
+                output[start + position * stride] = input[start + queue[head] * stride]
+            }
+        }
+        return output
+    }
+
+    static func inkThreshold(values: [UInt8]) -> UInt8? {
+        let threshold = otsuThreshold(values: values)
+        var inkCount = 0, inkTotal = 0, paperTotal = 0
+        for value in values {
+            if value <= threshold {
+                inkCount += 1
+                inkTotal += Int(value)
+            } else {
+                paperTotal += Int(value)
+            }
+        }
+        let paperCount = values.count - inkCount
+        guard inkCount > 0, paperCount > 0 else { return nil }
+        let contrast = Double(paperTotal) / Double(paperCount) - Double(inkTotal) / Double(inkCount)
+        return contrast >= 16 ? threshold : nil
     }
 
     /// Otsu's method: the threshold that minimises within-class variance; ink is at or below it.
@@ -149,7 +346,7 @@ enum SketchImageProcessor {
 
     /// Renders the binarized drawing framed like the TripoSR input: the ink bounding box centred
     /// at `OnDeviceTripoSR.foregroundRatio` of the frame, ink black, paper replaced by 50 % grey.
-    private static func framed(gray: (values: [UInt8], width: Int, height: Int), inkBox: CGRect, threshold: UInt8) -> CGImage {
+    private static func framed(gray: GrayImage, inkBox: CGRect, threshold: UInt8) -> CGImage {
         let size = OnDeviceTripoSR.imageSize
         var rgba = framedPixels(gray: gray, inkBox: inkBox, threshold: threshold)
         return rgba.withUnsafeMutableBytes { pointer -> CGImage in
@@ -161,25 +358,30 @@ enum SketchImageProcessor {
         }
     }
 
-    private static func framedPixels(gray: (values: [UInt8], width: Int, height: Int), inkBox: CGRect, threshold: UInt8) -> [UInt8] {
+    private static func framedPixels(gray: GrayImage, inkBox: CGRect, threshold: UInt8) -> [UInt8] {
         let size = OnDeviceTripoSR.imageSize
         let ratio = OnDeviceTripoSR.foregroundRatio
-        let source = CGRect(x: 0, y: 0, width: gray.width, height: gray.height)
         let side = max(inkBox.width, inkBox.height) / ratio
-        let frame = CGRect(x: inkBox.midX - side / 2, y: inkBox.midY - side / 2, width: side, height: side)
+        let step = side / CGFloat(size)
 
         var rgba = [UInt8](repeating: 128, count: size * size * 4)
         for index in stride(from: 3, to: rgba.count, by: 4) { rgba[index] = 255 }
+        // Preserve ink if any source pixel in the output pixel's footprint belongs to a stroke.
+        func footprints(origin: CGFloat, lower: Int, upper: Int) -> [Range<Int>] {
+            (0..<size).map { pixel in
+                let first = max(lower, Int(floor(origin + CGFloat(pixel) * step)))
+                let end = min(upper, Int(ceil(origin + CGFloat(pixel + 1) * step)))
+                return first..<max(first, end)
+            }
+        }
+        let columns = footprints(origin: inkBox.midX - side / 2, lower: Int(inkBox.minX), upper: Int(inkBox.maxX))
+        let rows = footprints(origin: inkBox.midY - side / 2, lower: Int(inkBox.minY), upper: Int(inkBox.maxY))
         for y in 0..<size {
-            // The buffer is top-row-first, so output row y maps to the y-th row of the frame.
-            let sourceY = frame.minY + (CGFloat(y) + 0.5) * frame.height / CGFloat(size)
-            guard source.contains(CGPoint(x: frame.midX, y: sourceY)) else { continue }
-            let sy = min(gray.height - 1, max(0, Int(sourceY)))
+            guard !rows[y].isEmpty else { continue }
             for x in 0..<size {
-                let sourceX = frame.minX + (CGFloat(x) + 0.5) * frame.width / CGFloat(size)
-                guard source.contains(CGPoint(x: sourceX, y: sourceY)) else { continue }
-                let sx = min(gray.width - 1, max(0, Int(sourceX)))
-                if gray.values[sy * gray.width + sx] <= threshold {
+                if rows[y].contains(where: { sy in columns[x].contains { sx in
+                    gray.values[sy * gray.width + sx] <= threshold
+                } }) {
                     let offset = (y * size + x) * 4
                     rgba[offset] = 0
                     rgba[offset + 1] = 0
