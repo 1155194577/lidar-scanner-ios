@@ -39,12 +39,6 @@ struct HomeView: View {
                         subtitle: "Your face from the front TrueDepth camera, made into a printable bust STL.",
                         identifier: "faceScanButton", compact: compact
                     ) { activeMode = .face }
-                    ModeRow(
-                        systemImage: ScanKind.sketch.systemImage,
-                        title: "Sketch to 3D",
-                        subtitle: "Photograph a drawing on paper and the ink becomes a printable 3D model. No LiDAR needed.",
-                        identifier: "sketchButton", compact: compact
-                    ) { activeMode = .sketch }
                 } header: {
                     Text("New Scan")
                 } footer: {
@@ -66,6 +60,15 @@ struct HomeView: View {
                         }
                     }
                     .accessibilityIdentifier("myScansLink")
+                }
+
+                Section {
+                    ModeRow(
+                        systemImage: ScanKind.sketch.systemImage,
+                        title: "Sketch to 3D",
+                        subtitle: "Photograph a drawing on paper and the ink becomes a printable 3D model. No LiDAR needed.",
+                        identifier: "sketchButton", compact: compact
+                    ) { activeMode = .sketch }
                 }
             }
             .navigationTitle("LiDAR Scanner")

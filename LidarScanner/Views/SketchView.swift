@@ -5,6 +5,7 @@ import UIKit
 /// Sketch to 3D: photograph a drawing on paper; the ink becomes the object and the on-device
 /// TripoSR model builds a printable STL. No LiDAR and no print server needed.
 struct SketchView: View {
+    @Environment(\.dismiss) private var dismiss
     @ObservedObject private var onDeviceModel = OnDeviceModelStore.shared
     @State private var sourceImage: UIImage?
     @State private var processedImage: CGImage?
@@ -15,6 +16,20 @@ struct SketchView: View {
     @State private var error: String?
 
     var body: some View {
+        NavigationStack {
+            content
+                .navigationTitle("Sketch to 3D")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Close") { dismiss() }
+                            .accessibilityIdentifier("closeSketchButton")
+                    }
+                }
+        }
+    }
+
+    private var content: some View {
         ScrollView {
             VStack(spacing: 20) {
                 imageArea
@@ -69,7 +84,6 @@ struct SketchView: View {
             }
             .padding(.vertical)
         }
-        .navigationTitle("Sketch to 3D")
         .onAppear(perform: loadFixtureIfNeeded)
         .task(id: libraryPhoto) {
             guard let item = libraryPhoto else { return }

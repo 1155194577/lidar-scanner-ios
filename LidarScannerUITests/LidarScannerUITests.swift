@@ -65,14 +65,18 @@ final class LidarScannerUITests: XCTestCase {
 
     func testSketchTo3DRejectsBlankPage() throws {
         let app = launch(["-UITestSketchFixture"], sketchFixture: try Self.blankSketchPNG())
-        XCTAssertTrue(app.buttons["sketchButton"].exists)
-        app.buttons["sketchButton"].tap()
+        let sketch = app.buttons["sketchButton"]
+        if !sketch.isHittable { app.swipeUp() }
+        XCTAssertTrue(sketch.isHittable)
+        sketch.tap()
         XCTAssertTrue(app.buttons["buildSketchButton"].waitForExistence(timeout: 10))
         app.buttons["buildSketchButton"].tap()
         XCTAssertTrue(app.alerts.firstMatch.waitForExistence(timeout: 10))
         XCTAssertTrue(app.alerts.staticTexts["No drawing found. Use dark lines on plain paper and fill the frame with the page."].exists)
         app.buttons["OK"].tap()
         XCTAssertTrue(app.buttons["buildSketchButton"].waitForExistence(timeout: 5))
+        app.buttons["closeSketchButton"].tap()
+        XCTAssertTrue(app.navigationBars["LiDAR Scanner"].waitForExistence(timeout: 5))
     }
 
     /// A plain white page: SketchImageProcessor finds no ink, so Build shows the no-drawing alert.
