@@ -192,6 +192,13 @@ final class SketchImageProcessorTests: XCTestCase {
         XCTAssertTrue(SketchImageProcessor.looksLikePage(gray: (values, width, height), corners: candidateCorners))
     }
 
+    func testDarkerPageBoundaryRecognizedAgainstLighterBackground() {
+        let width = 200, height = 160
+        var values = [UInt8](repeating: 230, count: width * height)
+        for y in 30..<130 { for x in 40..<160 { values[y * width + x] = 150 } }
+        XCTAssertTrue(SketchImageProcessor.looksLikePage(gray: (values, width, height), corners: candidateCorners))
+    }
+
     func testThinHorizontalLineSurvivesFraming() throws {
         let data = try png(paper: 240, ink: [(49...49, 50...949, 0)], width: 1000, height: 100)
         let output = try SketchImageProcessor.process(data)

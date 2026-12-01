@@ -46,20 +46,29 @@ enum SketchImageProcessor {
 
     private static func process(_ oriented: CIImage) throws -> CGImage {
         let page = oriented.transformed(by: CGAffineTransform(translationX: -oriented.extent.minX, y: -oriented.extent.minY))
-        var grayscalePage = try grayscale(page)
-        if let straightened = straightened(page, gray: grayscalePage) {
-            grayscalePage = try grayscale(straightened)
+        let grayscalePage = try grayscale(page)
+        if let (corrected, polarity) = straightened(page, gray: grayscalePage) {
+            if let output = try framedDrawing(grayscale(corrected)) { return output }
+            // A featureless dark quadrilateral may itself be the ink on a lighter page.
+            if polarity == .lighter { throw Failure.noDrawing }
         }
+        guard let output = framedDrawing(grayscalePage) else { throw Failure.noDrawing }
+        return output
+    }
+
+    private static func framedDrawing(_ grayscalePage: GrayImage) -> CGImage? {
         let gray = normalizedIllumination(grayscalePage)
         guard let threshold = inkThreshold(values: gray.values),
               let inkBox = inkBox(values: gray.values, width: gray.width, height: gray.height, threshold: threshold) else {
-            throw Failure.noDrawing
+            return nil
         }
         return framed(gray: gray, inkBox: inkBox, threshold: threshold)
     }
 
+    private enum PagePolarity { case lighter, darker }
+
     /// Looks for the page in the photo and perspective-corrects to it; returns nil when no clear rectangle is found.
-    private static func straightened(_ image: CIImage, gray: GrayImage) -> CIImage? {
+    private static func straightened(_ image: CIImage, gray: GrayImage) -> (CIImage, PagePolarity)? {
         let handler = VNImageRequestHandler(ciImage: image)
         let request = VNDetectRectanglesRequest()
         request.minimumConfidence = 0.6
@@ -70,12 +79,14 @@ enum SketchImageProcessor {
         request.maximumObservations = 8
         try? handler.perform([request])
         let candidates = (request.results ?? []).sorted { $0.confidence > $1.confidence }
-        guard let rectangle = candidates.first(where: { candidate in
+        let supported = candidates.lazy.compactMap { candidate -> (VNRectangleObservation, PagePolarity)? in
             let corners = [candidate.topLeft, candidate.topRight, candidate.bottomRight, candidate.bottomLeft].map {
                 CGPoint(x: $0.x * CGFloat(gray.width), y: (1 - $0.y) * CGFloat(gray.height))
             }
-            return looksLikePage(gray: gray, corners: corners)
-        }) else { return nil }
+            guard let polarity = pagePolarity(gray: gray, corners: corners) else { return nil }
+            return (candidate, polarity)
+        }
+        guard let (rectangle, polarity) = supported.first else { return nil }
 
         let extent = image.extent
         func absolute(_ normalized: CGPoint) -> CGPoint {
@@ -87,16 +98,21 @@ enum SketchImageProcessor {
         correction.topRight = absolute(rectangle.topRight)
         correction.bottomLeft = absolute(rectangle.bottomLeft)
         correction.bottomRight = absolute(rectangle.bottomRight)
-        return correction.outputImage
+        guard let output = correction.outputImage else { return nil }
+        return (output, polarity)
     }
 
     /// Samples both sides of each edge beyond the contour so an ink outline on paper isn't cropped as a page.
     static func looksLikePage(gray: GrayImage, corners: [CGPoint]) -> Bool {
-        guard corners.count == 4 else { return false }
+        pagePolarity(gray: gray, corners: corners) != nil
+    }
+
+    private static func pagePolarity(gray: GrayImage, corners: [CGPoint]) -> PagePolarity? {
+        guard corners.count == 4 else { return nil }
         let center = CGPoint(x: corners.map(\.x).reduce(0, +) / 4, y: corners.map(\.y).reduce(0, +) / 4)
         let edges = zip(corners, Array(corners.dropFirst()) + [corners[0]])
         let lengths = edges.map { hypot($1.x - $0.x, $1.y - $0.y) }
-        guard let shortest = lengths.min(), shortest >= 12 else { return false }
+        guard let shortest = lengths.min(), shortest >= 12 else { return nil }
         let distance = max(3, shortest * 0.04)
 
         func sample(x: CGFloat, y: CGFloat) -> Int? {
@@ -104,25 +120,27 @@ enum SketchImageProcessor {
             return Int(gray.values[Int(y) * gray.width + Int(x)])
         }
 
-        var pageEdges = 0
+        var lighterEdges = 0, darkerEdges = 0
         for ((a, b), length) in zip(edges, lengths) {
             let dx = b.x - a.x, dy = b.y - a.y
             let inward: CGFloat = (-dy * (center.x - a.x) + dx * (center.y - a.y)) > 0 ? 1 : -1
             let offsetX = -inward * dy / length * distance, offsetY = inward * dx / length * distance
-            var brighterInside = 0
+            var brighterInside = 0, darkerInside = 0
             for index in 1...7 {
                 let t = CGFloat(index) / 8
                 let x = a.x + dx * t, y = a.y + dy * t
-                if let inside = sample(x: x + offsetX, y: y + offsetY),
-                   let outside = sample(x: x - offsetX, y: y - offsetY),
-                   let fartherOutside = sample(x: x - 2 * offsetX, y: y - 2 * offsetY),
-                   inside - max(outside, fartherOutside) >= 24 {
-                    brighterInside += 1
-                }
+                guard let inside = sample(x: x + offsetX, y: y + offsetY),
+                      let outside = sample(x: x - offsetX, y: y - offsetY),
+                      let fartherOutside = sample(x: x - 2 * offsetX, y: y - 2 * offsetY) else { continue }
+                if inside - max(outside, fartherOutside) >= 24 { brighterInside += 1 }
+                if min(outside, fartherOutside) - inside >= 24 { darkerInside += 1 }
             }
-            if brighterInside >= 5 { pageEdges += 1 }
+            if brighterInside >= 5 { lighterEdges += 1 }
+            if darkerInside >= 5 { darkerEdges += 1 }
         }
-        return pageEdges >= 3
+        if lighterEdges >= 3 { return .lighter }
+        if darkerEdges >= 3 { return .darker }
+        return nil
     }
 
     /// 8-bit grayscale pixels, row-major with row 0 at the top, downscaled so the longest side is at most 1024.
