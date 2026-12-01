@@ -54,6 +54,44 @@ final class ScanStoreTests: XCTestCase {
         XCTAssertTrue(store.scans.isEmpty)
     }
 
+    func testDeleteRemovesPrintSidecarsSavedAfterScanWasLoaded() throws {
+        let store = ScanStore(directory: directory)
+        store.seedSamples()
+        let scan = try XCTUnwrap(store.scans(of: .room).first)
+        XCTAssertNil(scan.printedSTLURL)
+
+        let source = directory.appendingPathComponent("server-download.stl")
+        try Data("solid".utf8).write(to: source)
+        try Data("START_PRINT".utf8).write(to: source.gcodeSidecar)
+        try store.savePrintedSTL(source, for: scan)
+        let updated = try XCTUnwrap(store.scans(of: .room).first)
+        let stl = try XCTUnwrap(updated.printedSTLURL)
+        let gcode = try XCTUnwrap(updated.printedGCodeURL)
+
+        try store.delete(scan)
+
+        XCTAssertFalse(FileManager.default.fileExists(atPath: scan.url.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: stl.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: gcode.path))
+    }
+
+    func testDeletePreservesIndependentGCodeWhenScanHasNoSTL() throws {
+        let store = ScanStore(directory: directory)
+        let chair = directory.appendingPathComponent("Chair.usdz")
+        let gcode = directory.appendingPathComponent("Chair.gcode")
+        let slicerOutput = Data("START_PRINT".utf8)
+        try Data().write(to: chair)
+        try slicerOutput.write(to: gcode)
+        store.reload()
+        let scan = try XCTUnwrap(store.scans(of: .object).first)
+        XCTAssertNil(scan.printedSTLURL)
+
+        try store.delete(scan)
+
+        XCTAssertFalse(FileManager.default.fileExists(atPath: chair.path))
+        XCTAssertEqual(try Data(contentsOf: gcode), slicerOutput)
+    }
+
     func testPrintedSTLStaysWithItsScanAcrossReloadAndCanBeReplaced() throws {
         let store = ScanStore(directory: directory)
         store.seedSamples()
