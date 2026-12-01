@@ -51,8 +51,8 @@ enum SketchImageProcessor {
             grayscalePage = try grayscale(straightened)
         }
         let gray = normalizedIllumination(grayscalePage)
-        let threshold = inkThreshold(values: gray.values)
-        guard let inkBox = inkBox(values: gray.values, width: gray.width, height: gray.height, threshold: threshold) else {
+        guard let threshold = inkThreshold(values: gray.values),
+              let inkBox = inkBox(values: gray.values, width: gray.width, height: gray.height, threshold: threshold) else {
             throw Failure.noDrawing
         }
         return framed(gray: gray, inkBox: inkBox, threshold: threshold)
@@ -235,9 +235,21 @@ enum SketchImageProcessor {
         return output
     }
 
-    static func inkThreshold(values: [UInt8]) -> UInt8 {
-        // Otsu always splits a non-uniform histogram; require at least 25% contrast against the paper.
-        min(otsuThreshold(values: values), 191)
+    static func inkThreshold(values: [UInt8]) -> UInt8? {
+        let threshold = otsuThreshold(values: values)
+        var inkCount = 0, inkTotal = 0, paperTotal = 0
+        for value in values {
+            if value <= threshold {
+                inkCount += 1
+                inkTotal += Int(value)
+            } else {
+                paperTotal += Int(value)
+            }
+        }
+        let paperCount = values.count - inkCount
+        guard inkCount > 0, paperCount > 0 else { return nil }
+        let contrast = Double(paperTotal) / Double(paperCount) - Double(inkTotal) / Double(inkCount)
+        return contrast >= 16 ? threshold : nil
     }
 
     /// Otsu's method: the threshold that minimises within-class variance; ink is at or below it.

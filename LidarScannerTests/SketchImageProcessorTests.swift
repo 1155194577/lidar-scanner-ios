@@ -119,7 +119,7 @@ final class SketchImageProcessorTests: XCTestCase {
         var gray = shadedPaper()
         for y in 35...44 { for x in 70...129 { gray.values[y * gray.width + x] = 30 } }
         let normalized = SketchImageProcessor.normalizedIllumination(gray)
-        let threshold = SketchImageProcessor.inkThreshold(values: normalized.values)
+        let threshold = try XCTUnwrap(SketchImageProcessor.inkThreshold(values: normalized.values))
         XCTAssertEqual(SketchImageProcessor.inkBox(values: normalized.values, width: gray.width,
                                                     height: gray.height, threshold: threshold),
                        CGRect(x: 70, y: 35, width: 60, height: 10))
@@ -131,6 +131,15 @@ final class SketchImageProcessorTests: XCTestCase {
         XCTAssertThrowsError(try SketchImageProcessor.process(data)) { error in
             XCTAssertEqual(error as? SketchImageProcessor.Failure, .noDrawing)
         }
+    }
+
+    func testFaintPencilSurvivesFraming() throws {
+        let data = try png(paper: 250, ink: [(76...82, 45...154, 205)])
+        let output = try SketchImageProcessor.process(data)
+        let pixels = try XCTUnwrap(output.dataProvider?.data) as Data
+        let middle = (output.height / 2) * output.bytesPerRow
+        XCTAssertGreaterThan((0..<output.width).filter { pixels[middle + $0 * 4] == 0 }.count, 400)
+        XCTAssertEqual(pixels[0], 128)
     }
 
     func testIlluminationNormalizationKeepsSolidBlackInk() throws {
