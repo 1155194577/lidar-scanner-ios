@@ -11,6 +11,8 @@ enum LaunchArguments {
     static let fakeFaceNoTurn = "-UITestFakeFaceNoTurn"
     /// Object Scan skips capture and reconstruction and "builds" the base64 USDZ in `UITestObjectModelFixture`; a rescan builds `UITestObjectRescanFixture`.
     static let fakeObjectCapture = "-UITestFakeObjectCapture"
+    /// Sketch to 3D loads the base64 PNG in `UITestSketchFixture` as the chosen drawing.
+    static let sketchFixture = "-UITestSketchFixture"
     /// Pass as `-UITestFakePitch <degrees>`; launch arguments in this form land in UserDefaults.
     static let fakePitchKey = "UITestFakePitch"
 

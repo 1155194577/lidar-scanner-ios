@@ -1,3 +1,4 @@
+import UIKit
 import XCTest
 
 /// The simulator has no LiDAR or camera, so these cover navigation, the unsupported-device path, the scan library and printing (with a stand-in photo).
@@ -6,11 +7,14 @@ final class LidarScannerUITests: XCTestCase {
         continueAfterFailure = false
     }
 
-    private func launch(_ arguments: [String] = [], usdFixture: Data? = nil) -> XCUIApplication {
+    private func launch(_ arguments: [String] = [], usdFixture: Data? = nil, sketchFixture: Data? = nil) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-UITestResetScans"] + arguments
         if let usdFixture {
             app.launchEnvironment["UITestUSDZFixture"] = usdFixture.base64EncodedString()
+        }
+        if let sketchFixture {
+            app.launchEnvironment["UITestSketchFixture"] = sketchFixture.base64EncodedString()
         }
         app.launch()
         return app
@@ -57,6 +61,38 @@ final class LidarScannerUITests: XCTestCase {
         }
         app.buttons["myScansLink"].tap()
         XCTAssertTrue(app.navigationBars["My Scans"].waitForExistence(timeout: 5))
+    }
+
+    func testSketchTo3DRejectsBlankPage() throws {
+        let app = launch(["-UITestSketchFixture"], sketchFixture: try Self.blankSketchPNG())
+        let sketch = app.buttons["sketchButton"]
+        if !sketch.isHittable { app.swipeUp() }
+        XCTAssertTrue(sketch.isHittable)
+        sketch.tap()
+        XCTAssertTrue(app.buttons["buildSketchButton"].waitForExistence(timeout: 10))
+        app.buttons["buildSketchButton"].tap()
+        XCTAssertTrue(app.alerts.firstMatch.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.alerts.staticTexts["No drawing found. Use dark lines on plain paper and fill the frame with the page."].exists)
+        app.buttons["OK"].tap()
+        XCTAssertTrue(app.buttons["buildSketchButton"].waitForExistence(timeout: 5))
+        app.buttons["closeSketchButton"].tap()
+        XCTAssertTrue(app.navigationBars["LiDAR Scanner"].waitForExistence(timeout: 5))
+    }
+
+    /// A plain white page: SketchImageProcessor finds no ink, so Build shows the no-drawing alert.
+    private static func blankSketchPNG() throws -> Data {
+        let width = 200, height = 160
+        let context = try XCTUnwrap(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8,
+                                              bytesPerRow: width, space: CGColorSpaceCreateDeviceGray(),
+                                              bitmapInfo: CGImageAlphaInfo.none.rawValue))
+        context.setFillColor(gray(246))
+        context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        let image = try XCTUnwrap(context.makeImage())
+        return try XCTUnwrap(UIImage(cgImage: image).pngData())
+    }
+
+    private static func gray(_ level: CGFloat) -> CGColor {
+        CGColor(colorSpace: CGColorSpaceCreateDeviceGray(), components: [level / 255, 1])!
     }
 
     func testRoomScanExplainsMissingLiDAR() {

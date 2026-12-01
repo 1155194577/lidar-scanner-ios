@@ -24,7 +24,7 @@ struct ScansListView: View {
                     ForEach(ScanKind.allCases) { kind in
                         let scans = store.scans(of: kind)
                         if !scans.isEmpty {
-                            Section(kind.isStandalonePrint ? "\(kind.rawValue)s" : "\(kind.rawValue) Scans") {
+                            Section(kind.isStandalonePrint ? kind.folderName : "\(kind.rawValue) Scans") {
                                 ForEach(scans) { scan in
                                     row(for: scan)
                                 }

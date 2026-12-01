@@ -33,16 +33,22 @@ enum OnDeviceTripoSR {
 
     /// Builds the object in `photo` (upright JPEG) and writes it as an STL `heightMM` tall, Z up, base on z = 0.
     static func makeSTL(photo: Data, heightMM: Double, onProgress: @escaping @Sendable (PrintProgress) -> Void) async throws -> URL {
-        guard let urls = OnDeviceModelStore.compiledURLs else { throw Failure.modelsMissing }
         onProgress(PrintProgress(stage: "background", message: "Cutting out the object", progress: nil))
         let image = try preprocess(photo)
+        return try await makeSTL(processed: image, heightMM: heightMM, onProgress: onProgress)
+    }
+
+    /// Builds an already-framed input image (as `preprocess` or `SketchImageProcessor` produce)
+    /// into an STL `heightMM` tall, Z up, base on z = 0.
+    static func makeSTL(processed: CGImage, heightMM: Double, onProgress: @escaping @Sendable (PrintProgress) -> Void) async throws -> URL {
+        guard let urls = OnDeviceModelStore.compiledURLs else { throw Failure.modelsMissing }
         try Task.checkCancellation()
 
         let configuration = MLModelConfiguration()
         configuration.computeUnits = .all
         onProgress(PrintProgress(stage: "reconstruct", message: "Building the shape on this iPhone", progress: nil))
         let encoder = try await MLModel.load(contentsOf: urls.encoder, configuration: configuration)
-        let input = try MLFeatureValue(cgImage: image, constraint: encoder.modelDescription.inputDescriptionsByName["image"]!.imageConstraint!)
+        let input = try MLFeatureValue(cgImage: processed, constraint: encoder.modelDescription.inputDescriptionsByName["image"]!.imageConstraint!)
         let encoded = try await encoder.prediction(from: MLDictionaryFeatureProvider(dictionary: ["image": input]))
         guard let triplanes = encoded.featureValue(for: "triplanes")?.multiArrayValue else { throw Failure.noSurface }
         try Task.checkCancellation()

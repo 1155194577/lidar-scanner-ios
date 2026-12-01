@@ -61,6 +61,15 @@ struct HomeView: View {
                     }
                     .accessibilityIdentifier("myScansLink")
                 }
+
+                Section {
+                    ModeRow(
+                        systemImage: ScanKind.sketch.systemImage,
+                        title: "Sketch to 3D",
+                        subtitle: "Photograph a drawing on paper and the ink becomes a printable 3D model. No LiDAR needed.",
+                        identifier: "sketchButton", compact: compact
+                    ) { activeMode = .sketch }
+                }
             }
             .navigationTitle("LiDAR Scanner")
             .navigationBarTitleDisplayMode(compact ? .inline : .large)
@@ -109,6 +118,8 @@ private struct ScanModeView: View {
             } else {
                 UnsupportedView(feature: "Face Scan", requirement: "an iPhone or iPad with Face ID (TrueDepth camera)")
             }
+        case .sketch:
+            SketchView()
         }
     }
 }
