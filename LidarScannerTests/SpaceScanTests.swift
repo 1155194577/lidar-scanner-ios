@@ -2,6 +2,13 @@ import XCTest
 @testable import LidarScanner
 
 final class SpaceScanTests: XCTestCase {
+    func testCoverageRequiresAtLeastOnePhotoInAnActiveCapture() {
+        XCTAssertFalse(SpaceScanModel.canReviewCoverage(state: .ready, shots: 0))
+        XCTAssertFalse(SpaceScanModel.canReviewCoverage(state: .capturing, shots: 0))
+        XCTAssertTrue(SpaceScanModel.canReviewCoverage(state: .capturing, shots: 1))
+        XCTAssertFalse(SpaceScanModel.canReviewCoverage(state: .finishing, shots: 20))
+    }
+
     func testFinishAvailabilityAtPhotoLimits() {
         typealias Finish = SpaceScanModel.CaptureFinish
         XCTAssertEqual(Finish(shots: 4, limit: 150), .unavailable)
