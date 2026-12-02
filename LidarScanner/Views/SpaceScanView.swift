@@ -310,7 +310,10 @@ final class SpaceScanModel: ObservableObject {
             let written = await Task.detached(priority: .userInitiated) {
                 (try? SpaceScanUpright.writeUpright(built, rotation: upright, to: outputURL)) != nil
             }.value
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled else {
+                if written { try? FileManager.default.removeItem(at: outputURL) }
+                return
+            }
             if written {
                 try? FileManager.default.removeItem(at: built)
                 phase = .done(outputURL)
