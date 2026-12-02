@@ -271,16 +271,10 @@ private struct SpaceScanPhoto: @unchecked Sendable {
         let sourceWidth = CVPixelBufferGetWidth(buffer)
         let sourceHeight = CVPixelBufferGetHeight(buffer)
         let stride = CVPixelBufferGetBytesPerRow(buffer)
-        let width = min(sourceWidth, 64)
-        let height = min(sourceHeight, 48)
-        guard width > 0, height > 0 else { return nil }
-        var metres: [Float] = []
-        metres.reserveCapacity(width * height)
-        for y in 0..<height {
-            let row = bytes.advanced(by: y * sourceHeight / height * stride).assumingMemoryBound(to: Float.self)
-            for x in 0..<width { metres.append(row[x * sourceWidth / width]) }
+        return SpaceScanCoverage.Depth.downsample(width: sourceWidth, height: sourceHeight) { x, y in
+            let row = bytes.advanced(by: y * stride).assumingMemoryBound(to: Float.self)
+            return row[x]
         }
-        return SpaceScanCoverage.Depth(width: width, height: height, metres: metres)
     }
 }
 

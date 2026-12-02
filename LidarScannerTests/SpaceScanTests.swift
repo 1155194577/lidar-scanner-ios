@@ -19,6 +19,21 @@ final class SpaceScanTests: XCTestCase {
         XCTAssertFalse(photo.sees(center: [0, 0, -2], normal: [0, 0, 1]))
     }
 
+    func testDepthDownsamplePreservesNearOccluderAtFurnitureEdge() throws {
+        let depth = try XCTUnwrap(SpaceScanCoverage.Depth.downsample(width: 128, height: 96) { x, y in
+            switch (x, y) {
+            case (64, 49): return 0
+            case (65, 48): return .nan
+            case (65, 49): return 1
+            default: return 3
+            }
+        })
+        XCTAssertEqual(depth.distance(at: [0.5, 0.5]), 1)
+        let photo = makePhoto(depth: depth)
+        XCTAssertTrue(photo.sees(center: [0, 0, -1.05], normal: [0, 0, 1]))
+        XCTAssertFalse(photo.sees(center: [0, 0, -2], normal: [0, 0, 1]))
+    }
+
     func testAutomaticShotsRequireTimeAndMovementOrRotation() {
         typealias Shot = SpaceScanCoverage.Shot
         let previous = Shot(transform: matrix_identity_float4x4, time: 0)

@@ -15,6 +15,32 @@ enum SpaceScanCoverage {
         let height: Int
         let metres: [Float]
 
+        static func downsample(width sourceWidth: Int, height sourceHeight: Int,
+                               sample: (Int, Int) -> Float) -> Self? {
+            guard sourceWidth > 0, sourceHeight > 0 else { return nil }
+            let width = min(sourceWidth, 64)
+            let height = min(sourceHeight, 48)
+            var metres: [Float] = []
+            metres.reserveCapacity(width * height)
+            for y in 0..<height {
+                let top = y * sourceHeight / height
+                let bottom = ((y + 1) * sourceHeight + height - 1) / height
+                for x in 0..<width {
+                    let left = x * sourceWidth / width
+                    let right = ((x + 1) * sourceWidth + width - 1) / width
+                    var nearest = Float.infinity
+                    for row in top..<bottom {
+                        for col in left..<right {
+                            let value = sample(col, row)
+                            if value.isFinite && value > 0 { nearest = min(nearest, value) }
+                        }
+                    }
+                    metres.append(nearest)
+                }
+            }
+            return Self(width: width, height: height, metres: metres)
+        }
+
         func distance(at uv: SIMD2<Float>) -> Float? {
             let x = min(Int(uv.x * Float(width)), width - 1)
             let y = min(Int(uv.y * Float(height)), height - 1)
