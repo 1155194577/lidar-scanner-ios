@@ -1,20 +1,16 @@
 import RealityKit
 import SwiftUI
 
-/// Area-mode Object Capture (iOS 18): walk slowly around a room or area and rebuild it
-/// as a textured, metric-scale USDZ entirely on-device. There is no bounding box and no
-/// scan passes — capture one continuous sweep, then reconstruct from all the photos.
 struct SpaceScanView: View {
     @EnvironmentObject private var store: ScanStore
     @Environment(\.dismiss) private var dismiss
     @StateObject private var model = SpaceScanModel()
     @State private var previewURL: URL?
-    @State private var highlightsCoverage = true
 
     var body: some View {
-        ZStack {
-            if let session = model.session {
-                captureArea(session)
+        Group {
+            if let capture = model.capture {
+                SpaceScanLiveView(capture: capture, build: model.finish)
             } else {
                 ScrollView {
                     VStack(spacing: 20) {
@@ -25,10 +21,9 @@ struct SpaceScanView: View {
                     .frame(maxWidth: .infinity)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .overlay(alignment: .top) { topBar() }
             }
         }
-        .onAppear { model.start(outputURL: store.newScanURL(kind: .space)) }
+        .overlay(alignment: .top) { topBar }
         .onDisappear { model.cancel() }
         .onChange(of: model.phase) { _, phase in
             if case .done = phase { store.reload() }
@@ -36,44 +31,21 @@ struct SpaceScanView: View {
         .quickLookPreview($previewURL)
     }
 
-    @ViewBuilder
-    private func captureArea(_ session: ObjectCaptureSession) -> some View {
-        if #available(iOS 18.0, *) {
-            // Hides the object-selection reticle so the start button reads as entering area mode.
-            ObjectCaptureView(session: session, cameraFeedOverlay: {
-                SpaceCoverageContrast(session: session, isEnabled: $highlightsCoverage)
-            })
-            .hideObjectReticle()
-            .ignoresSafeArea()
-        } else {
-            ObjectCaptureView(session: session)
-                .ignoresSafeArea()
-        }
-        VStack {
-            topBar(session: session)
-            Spacer()
-            SpaceCaptureControls(session: session)
-                .padding()
-        }
-    }
-
-    private func topBar(session: ObjectCaptureSession? = nil) -> some View {
+    private var topBar: some View {
         HStack {
             Button(model.isFinished ? "Close" : "Cancel") {
                 model.cancel()
                 dismiss()
             }
             .buttonStyle(.bordered)
-            Spacer()
-            if #available(iOS 18.0, *), let session,
-               SpaceScanModel.canReviewCoverage(state: session.state, shots: session.numberOfShotsTaken) {
-                Toggle(isOn: $highlightsCoverage) {
-                    Label("Coverage contrast", systemImage: "circle.lefthalf.filled")
-                        .labelStyle(.iconOnly)
-                }
-                .toggleStyle(.button)
-                SpaceCoverageButton(session: session)
+            if model.capture != nil {
+                Label("Green: photographed", systemImage: "circle.fill")
+                    .foregroundStyle(.green)
+                    .font(.footnote.weight(.semibold))
+                    .padding(8)
+                    .background(.black.opacity(0.75), in: Capsule())
             }
+            Spacer()
         }
         .padding()
     }
@@ -81,7 +53,16 @@ struct SpaceScanView: View {
     @ViewBuilder
     private var status: some View {
         switch model.phase {
-        case .preparing, .capturing:
+        case .ready:
+            Image(systemName: "arkit").font(.system(size: 64))
+            Text("Space Scan").font(.title2.bold())
+            Text("Move slowly around the room. Green surfaces have been seen in a photo. Sweep untinted areas from more angles.")
+                .multilineTextAlignment(.center)
+                .foregroundStyle(.secondary)
+            Button("Start Capture") { model.start(outputURL: store.newScanURL(kind: .space)) }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+        case .capturing:
             ProgressView()
         case .reconstructing(let fraction):
             Image(systemName: "arkit").font(.system(size: 64))
@@ -107,156 +88,60 @@ struct SpaceScanView: View {
     }
 }
 
-private struct SpaceCoverageContrast: View {
-    let session: ObjectCaptureSession
-    @Binding var isEnabled: Bool
-
-    var body: some View {
-        let highlight = SpaceScanModel.shouldHighlightCoverage(
-            state: session.state, shots: session.numberOfShotsTaken, enabled: isEnabled,
-            paused: session.isPaused, trackingNormally: session.cameraTracking == .normal
-        )
-        Color.black.opacity(highlight ? 0.38 : 0)
-            .ignoresSafeArea()
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
-    }
-}
-
-@available(iOS 18.0, *)
-private struct SpaceCoverageButton: View {
-    let session: ObjectCaptureSession
-    @State private var isReviewing = false
-
-    var body: some View {
-        Button("Coverage") {
-            session.pause()
-            isReviewing = true
-        }
-        .buttonStyle(.bordered)
-        .sheet(isPresented: $isReviewing, onDismiss: resumeCapture) {
-            VStack(spacing: 16) {
-                Text("Capture Coverage")
-                    .font(.title2.bold())
-                GeometryReader { geometry in
-                    let side = min(geometry.size.width, geometry.size.height)
-                    ObjectCapturePointCloudView(session: session)
-                        .showShotLocations()
-                        .frame(width: side, height: side)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                }
-                Text("Markers show where you took photos, not whether every surface is covered. Drag to look around.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-                Button("Resume Capture") { isReviewing = false }
-                    .buttonStyle(.borderedProminent)
-            }
-            .padding()
-        }
-    }
-
-    private func resumeCapture() {
-        if session.state == .capturing { session.resume() }
-    }
-}
-
-private struct SpaceCaptureControls: View {
-    let session: ObjectCaptureSession
+private struct SpaceScanLiveView: View {
+    @ObservedObject var capture: SpaceScanCapture
+    let build: () -> Void
     @State private var confirmsEarlyFinish = false
 
     var body: some View {
-        VStack(spacing: 12) {
-            if let hint {
-                Text(hint)
-                    .font(.footnote)
-                    .multilineTextAlignment(.center)
-                    .padding(10)
-                    .background(.thinMaterial, in: Capsule())
-            }
-            HStack {
-                switch session.state {
-                case .ready:
-                    primaryButton("Start Capture") { session.startCapturing() }
-                case .capturing:
-                    photoCount
-                    Spacer()
-                    switch finish {
-                    case .unavailable:
-                        EmptyView()
-                    case .early:
-                        Button("Finish & Build") { confirmsEarlyFinish = true }
+        SpaceScanCamera(capture: capture)
+            .ignoresSafeArea()
+            .overlay(alignment: .bottom) {
+                VStack(spacing: 10) {
+                    Text(hint)
+                        .font(.footnote)
+                        .multilineTextAlignment(.center)
+                    HStack {
+                        Text("\(capture.photoCount) / \(capture.photoLimit) photos")
+                            .font(.footnote.monospacedDigit())
+                        Spacer()
+                        Button("Take Photo", systemImage: "camera", action: capture.takePhoto)
+                            .labelStyle(.iconOnly)
+                            .buttonStyle(.bordered)
+                            .disabled(!capture.canTakePhoto)
+                        if finish != .unavailable {
+                            Button("Finish & Build") {
+                                if finish == .atLimit { build() } else { confirmsEarlyFinish = true }
+                            }
                             .buttonStyle(.borderedProminent)
-                    case .atLimit:
-                        Button("Finish & Build") { session.finish() }
-                            .buttonStyle(.borderedProminent)
+                        }
                     }
-                case .finishing:
-                    ProgressView("Saving photos…")
-                default:
-                    EmptyView()
                 }
+                .padding(12)
+                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
+                .padding()
             }
-        }
-        .padding(12)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
-        .alert("Finish with fewer photos?", isPresented: $confirmsEarlyFinish) {
-            Button("Keep Scanning", role: .cancel) {}
-            Button("Build Anyway") { session.finish() }
-        } message: {
-            Text("Areas captured with fewer photos can come out with missing surfaces. Keep sweeping until every side is covered.")
-        }
+            .alert("Finish with fewer photos?", isPresented: $confirmsEarlyFinish) {
+                Button("Keep Scanning", role: .cancel) {}
+                Button("Build Anyway") { build() }
+            } message: {
+                Text("Green is an estimate of where photos have seen the room. For a better model, take overlapping photos from several angles.")
+            }
     }
 
     private var finish: SpaceScanModel.CaptureFinish {
-        SpaceScanModel.CaptureFinish(shots: session.numberOfShotsTaken, limit: session.maximumNumberOfInputImages)
+        .init(shots: capture.photoCount, limit: capture.photoLimit)
     }
 
-    private var photoCount: some View {
-        Text("\(session.numberOfShotsTaken) / \(session.maximumNumberOfInputImages) photos")
-            .font(.footnote.monospacedDigit())
-            .padding(10)
-            .background(.thinMaterial, in: Capsule())
-    }
-
-    private var hint: String? {
-        switch session.state {
-        case .ready:
-            return "Aim anywhere in the space and tap Start Capture — no box needed."
-        case .capturing:
-            if finish == .atLimit {
-                return "Photo limit reached. Build this scan now. For more coverage, scan a smaller area separately."
-            }
-            return "Bright dots show collected LiDAR points. Sweep sparse areas slowly from another angle, including the floor."
-        default:
-            return nil
-        }
-    }
-
-    private func primaryButton(_ title: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title).frame(maxWidth: .infinity)
-        }
-        .buttonStyle(.borderedProminent)
-        .controlSize(.large)
+    private var hint: String {
+        if finish == .atLimit { return "Photo limit reached. Build this scan or scan more of the room separately." }
+        if !capture.isTracking { return "Move slowly and aim at a well-lit surface to restore tracking." }
+        return "Photos are taken as you move. Sweep untinted areas from different angles for better coverage."
     }
 }
 
-/// Runs the area-mode capture and reconstructs the USDZ on-device with PhotogrammetrySession.
-/// Unlike Object Scan there is no bounding box, no scan passes and no gap rescan; object masking
-/// stays off because the whole scene is the subject.
 @MainActor
 final class SpaceScanModel: ObservableObject {
-    nonisolated static func canReviewCoverage(state: ObjectCaptureSession.CaptureState, shots: Int) -> Bool {
-        state == .capturing && shots > 0
-    }
-
-    nonisolated static func shouldHighlightCoverage(
-        state: ObjectCaptureSession.CaptureState, shots: Int, enabled: Bool, paused: Bool, trackingNormally: Bool
-    ) -> Bool {
-        enabled && !paused && trackingNormally && canReviewCoverage(state: state, shots: shots)
-    }
-
     enum CaptureFinish: Equatable {
         case unavailable, early, atLimit
 
@@ -272,18 +157,17 @@ final class SpaceScanModel: ObservableObject {
     }
 
     enum Phase: Equatable {
-        case preparing, capturing
+        case ready, capturing
         case reconstructing(Double)
         case done(URL)
         case failed(String)
     }
 
-    @Published private(set) var phase: Phase = .preparing
-    @Published private(set) var session: ObjectCaptureSession?
-
+    @Published private(set) var phase: Phase = .ready
+    @Published private(set) var capture: SpaceScanCapture?
     private var workspace: URL?
     private var outputURL: URL?
-    private var tasks: [Task<Void, Never>] = []
+    private var buildTask: Task<Void, Never>?
     private var photogrammetry: PhotogrammetrySession?
 
     var isFinished: Bool {
@@ -293,41 +177,10 @@ final class SpaceScanModel: ObservableObject {
         }
     }
 
-    private var imagesDirectory: URL? {
-        workspace?.appendingPathComponent("Images", isDirectory: true)
-    }
-
     func start(outputURL: URL) {
         cancel()
         let workspace = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("SpaceCapture/\(UUID().uuidString)", isDirectory: true)
-        do {
-            try FileManager.default.createDirectory(at: workspace.appendingPathComponent("Images", isDirectory: true),
-                                                    withIntermediateDirectories: true)
-        } catch {
-            phase = .failed("Couldn't prepare storage: \(error.localizedDescription)")
-            return
-        }
-        self.workspace = workspace
-        self.outputURL = outputURL
-        beginCapture()
-    }
-
-    func cancel() {
-        tasks.forEach { $0.cancel() }
-        tasks.removeAll()
-        photogrammetry?.cancel()
-        photogrammetry = nil
-        session?.cancel()
-        session = nil
-        if let workspace {
-            try? FileManager.default.removeItem(at: workspace)
-        }
-        workspace = nil
-    }
-
-    private func beginCapture() {
-        guard let workspace else { return }
         let images = workspace.appendingPathComponent("Images", isDirectory: true)
         do {
             try FileManager.default.createDirectory(at: images, withIntermediateDirectories: true)
@@ -335,83 +188,97 @@ final class SpaceScanModel: ObservableObject {
             phase = .failed("Couldn't prepare storage: \(error.localizedDescription)")
             return
         }
-
-        let session = ObjectCaptureSession()
-        // Area mode: skip startDetecting() entirely and go straight to capturing.
-        var configuration = ObjectCaptureSession.Configuration()
-        configuration.isOverCaptureEnabled = false
-        session.start(imagesDirectory: images, configuration: configuration)
-        self.session = session
+        self.workspace = workspace
+        self.outputURL = outputURL
+        let photoLimit = PhotogrammetrySession.limits.maximumNumberOfInputImages
+        capture = SpaceScanCapture(images: images, photoLimit: photoLimit) { [weak self] message in
+            self?.cancel()
+            self?.phase = .failed(message)
+        }
         phase = .capturing
-
-        tasks.append(Task { [weak self] in
-            for await state in session.stateUpdates {
-                self?.handle(state, images: images)
-            }
-        })
     }
 
-    private func handle(_ state: ObjectCaptureSession.CaptureState, images: URL) {
-        switch state {
-        case .completed:
-            session = nil
-            reconstruct(images: images)
-        case .failed(let error):
-            if case ObjectCaptureSession.Error.cancelled = error { return }
-            session = nil
-            phase = .failed("Capture failed: \(error.localizedDescription)")
-        default:
-            break
+    func cancel() {
+        let pendingBuild = buildTask
+        pendingBuild?.cancel()
+        buildTask = nil
+        photogrammetry?.cancel()
+        photogrammetry = nil
+        let pendingWrite = capture?.cancel()
+        capture = nil
+        if let workspace {
+            Task {
+                await pendingWrite?.value
+                await pendingBuild?.value
+                try? FileManager.default.removeItem(at: workspace)
+            }
+        }
+        workspace = nil
+        outputURL = nil
+    }
+
+    func finish() {
+        guard phase == .capturing, let capture, let workspace, let outputURL,
+              CaptureFinish(shots: capture.photoCount, limit: capture.photoLimit) != .unavailable else { return }
+        phase = .reconstructing(0)
+        buildTask = Task { [weak self] in
+            await capture.finish()
+            guard !Task.isCancelled, let self else { return }
+            self.capture = nil
+            await self.reconstruct(in: workspace, to: outputURL)
         }
     }
 
-    private func reconstruct(images: URL) {
-        guard let workspace, let outputURL else { return }
-        phase = .reconstructing(0)
+    private func reconstruct(in workspace: URL, to outputURL: URL) async {
+        let images = workspace.appendingPathComponent("Images", isDirectory: true)
+        let built = workspace.appendingPathComponent("Space.usdz")
         var configuration = PhotogrammetrySession.Configuration()
         configuration.sampleOrdering = .sequential
         configuration.isObjectMaskingEnabled = false
-        let built = workspace.appendingPathComponent("Space.usdz")
 
-        tasks.append(Task { [weak self] in
-            do {
-                let photogrammetry = try PhotogrammetrySession(input: images, configuration: configuration)
-                self?.photogrammetry = photogrammetry
-                try photogrammetry.process(requests: [.modelFile(url: built)])
-                for try await output in photogrammetry.outputs {
-                    guard let self else { return }
-                    switch output {
-                    case .requestProgress(_, let fraction):
-                        self.phase = .reconstructing(fraction)
-                    case .requestComplete:
-                        self.photogrammetry = nil
-                        await self.save(built, to: outputURL)
-                    case .requestError(_, let error):
-                        self.phase = .failed("Reconstruction failed: \(error.localizedDescription)")
-                    case .processingCancelled:
-                        self.phase = .failed("Reconstruction was cancelled.")
-                    default:
-                        break
-                    }
-                }
-            } catch {
-                self?.phase = .failed("Reconstruction failed: \(error.localizedDescription)")
-            }
-        })
-    }
-
-    private func save(_ built: URL, to outputURL: URL) async {
-        let manager = FileManager.default
         do {
-            if manager.fileExists(atPath: outputURL.path) {
-                _ = try manager.replaceItemAt(outputURL, withItemAt: built)
-            } else {
-                try manager.moveItem(at: built, to: outputURL)
+            let session = try PhotogrammetrySession(input: images, configuration: configuration)
+            photogrammetry = session
+            try session.process(requests: [.modelFile(url: built)])
+            for try await output in session.outputs {
+                guard !Task.isCancelled else { return }
+                switch output {
+                case .requestProgress(_, let fraction):
+                    phase = .reconstructing(fraction)
+                case .requestComplete:
+                    photogrammetry = nil
+                    save(built, to: outputURL)
+                    return
+                case .requestError(_, let error):
+                    photogrammetry = nil
+                    phase = .failed("Reconstruction failed: \(error.localizedDescription)")
+                    return
+                case .processingCancelled:
+                    photogrammetry = nil
+                    phase = .failed("Reconstruction was cancelled.")
+                    return
+                default:
+                    break
+                }
+            }
+            if !Task.isCancelled {
+                photogrammetry = nil
+                phase = .failed("Reconstruction ended before saving a model.")
             }
         } catch {
-            phase = .failed("Couldn't save the model: \(error.localizedDescription)")
-            return
+            if !Task.isCancelled {
+                photogrammetry = nil
+                phase = .failed("Reconstruction failed: \(error.localizedDescription)")
+            }
         }
-        phase = .done(outputURL)
+    }
+
+    private func save(_ built: URL, to outputURL: URL) {
+        do {
+            try FileManager.default.moveItem(at: built, to: outputURL)
+            phase = .done(outputURL)
+        } catch {
+            phase = .failed("Couldn't save the model: \(error.localizedDescription)")
+        }
     }
 }
