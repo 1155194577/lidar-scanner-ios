@@ -38,13 +38,6 @@ struct SpaceScanView: View {
                 dismiss()
             }
             .buttonStyle(.bordered)
-            if model.capture != nil {
-                Label("Green: photographed", systemImage: "circle.fill")
-                    .foregroundStyle(.green)
-                    .font(.footnote.weight(.semibold))
-                    .padding(8)
-                    .background(.black.opacity(0.75), in: Capsule())
-            }
             Spacer()
         }
         .padding()
@@ -56,7 +49,7 @@ struct SpaceScanView: View {
         case .ready:
             Image(systemName: "arkit").font(.system(size: 64))
             Text("Space Scan").font(.title2.bold())
-            Text("Move slowly around the room. Green surfaces have been seen in a photo. Sweep untinted areas from more angles.")
+            Text("Move slowly around the room. In Photo Coverage, green marks surfaces seen in a photo. Sweep untinted areas from more angles.")
                 .multilineTextAlignment(.center)
                 .foregroundStyle(.secondary)
             Button("Start Capture") { model.start(outputURL: store.newScanURL(kind: .space)) }
@@ -92,12 +85,29 @@ private struct SpaceScanLiveView: View {
     @ObservedObject var capture: SpaceScanCapture
     let build: () -> Void
     @State private var confirmsEarlyFinish = false
+    private let legendColumns = [GridItem(.adaptive(minimum: 90), alignment: .leading)]
 
     var body: some View {
         SpaceScanCamera(capture: capture)
             .ignoresSafeArea()
             .overlay(alignment: .bottom) {
                 VStack(spacing: 10) {
+                    if capture.supportsClassification {
+                        Picker("Scan Overlay", selection: Binding(get: { capture.overlay }, set: capture.setOverlay)) {
+                            Text(SpaceScanCapture.Overlay.surfaceTypes.rawValue).tag(SpaceScanCapture.Overlay.surfaceTypes)
+                            Text(SpaceScanCapture.Overlay.photoCoverage.rawValue).tag(SpaceScanCapture.Overlay.photoCoverage)
+                        }
+                        .pickerStyle(.segmented)
+                    }
+                    if capture.overlay == .surfaceTypes {
+                        LazyVGrid(columns: legendColumns) {
+                            ForEach(ScanSurfaceClass.allCases, id: \.self) { surface in
+                                legendItem(surface.title, color: Color(uiColor: surface.color))
+                            }
+                        }
+                    } else {
+                        legendItem("Green: photographed", color: Color(uiColor: .systemGreen))
+                    }
                     Text(hint)
                         .font(.footnote)
                         .multilineTextAlignment(.center)
@@ -125,8 +135,18 @@ private struct SpaceScanLiveView: View {
                 Button("Keep Scanning", role: .cancel) {}
                 Button("Build Anyway") { build() }
             } message: {
-                Text("Green is an estimate of where photos have seen the room. For a better model, take overlapping photos from several angles.")
+                Text("Photo Coverage estimates where photos have seen the room. For a better model, take overlapping photos from several angles.")
             }
+    }
+
+    private func legendItem(_ title: String, color: Color) -> some View {
+        Label {
+            Text(title)
+        } icon: {
+            Image(systemName: "circle.fill")
+                .foregroundStyle(color)
+        }
+        .font(.caption)
     }
 
     private var finish: SpaceScanModel.CaptureFinish {
@@ -136,6 +156,7 @@ private struct SpaceScanLiveView: View {
     private var hint: String {
         if finish == .atLimit { return "Photo limit reached. Build this scan or scan more of the room separately." }
         if !capture.isTracking { return "Move slowly and aim at a well-lit surface to restore tracking." }
+        if capture.overlay == .surfaceTypes { return "Photos are taken as you move. Switch to Photo Coverage to see where more photos are needed." }
         return "Photos are taken as you move. Sweep untinted areas from different angles for better coverage."
     }
 }

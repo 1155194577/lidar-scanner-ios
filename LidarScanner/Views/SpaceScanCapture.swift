@@ -3,6 +3,7 @@ import CoreImage
 import ImageIO
 import RealityKit
 import SwiftUI
+import UIKit
 import simd
 
 struct SpaceScanCamera: UIViewRepresentable {
@@ -25,13 +26,22 @@ struct SpaceScanCamera: UIViewRepresentable {
 
 @MainActor
 final class SpaceScanCapture: NSObject, ObservableObject, ARSessionDelegate {
+    enum Overlay: String, Sendable {
+        case surfaceTypes = "Surface Types"
+        case photoCoverage = "Photo Coverage"
+    }
+
     @Published private(set) var photoCount = 0
     @Published private(set) var isTracking = false
     @Published private(set) var isSavingPhoto = false
+    @Published private(set) var overlay: Overlay
 
     let photoLimit: Int
+    let supportsClassification: Bool
     private let images: URL
     private let onFailure: (String) -> Void
+    private let surfaceMaterials: [UnlitMaterial]
+    private let coverageMaterial: UnlitMaterial
     private weak var view: ARView?
     private var isActive = false
     private var photos: [SpaceScanCoverage.Photo] = []
@@ -50,6 +60,11 @@ final class SpaceScanCapture: NSObject, ObservableObject, ARSessionDelegate {
         self.images = images
         self.photoLimit = photoLimit
         self.onFailure = onFailure
+        let supportsClassification = ARWorldTrackingConfiguration.supportsSceneReconstruction(.meshWithClassification)
+        self.supportsClassification = supportsClassification
+        overlay = supportsClassification ? .surfaceTypes : .photoCoverage
+        surfaceMaterials = ScanSurfaceClass.allCases.map { Self.overlayMaterial(color: $0.color) }
+        coverageMaterial = Self.overlayMaterial(color: .systemGreen)
     }
 
     var canTakePhoto: Bool { isTracking && !isSavingPhoto && photoCount < photoLimit }
@@ -58,7 +73,7 @@ final class SpaceScanCapture: NSObject, ObservableObject, ARSessionDelegate {
         self.view = view
         isActive = true
         let configuration = ARWorldTrackingConfiguration()
-        configuration.sceneReconstruction = .mesh
+        configuration.sceneReconstruction = supportsClassification ? .meshWithClassification : .mesh
         if ARWorldTrackingConfiguration.supportsFrameSemantics(.sceneDepth) {
             configuration.frameSemantics.insert(.sceneDepth)
         }
@@ -72,13 +87,24 @@ final class SpaceScanCapture: NSObject, ObservableObject, ARSessionDelegate {
         isActive = false
         view?.session.delegate = nil
         view?.session.pause()
+        clearOverlays()
+        anchors.removeAll()
+        dirty.removeAll()
+        pending.removeAll()
+    }
+
+    func setOverlay(_ overlay: Overlay) {
+        guard supportsClassification, self.overlay != overlay else { return }
+        self.overlay = overlay
+        clearOverlays()
+        anchors.keys.forEach(queueMesh)
+    }
+
+    private func clearOverlays() {
         meshWorker?.cancel()
         meshWorker = nil
         overlays.values.forEach { view?.scene.removeAnchor($0) }
         overlays.removeAll()
-        anchors.removeAll()
-        dirty.removeAll()
-        pending.removeAll()
     }
 
     func finish() async {
@@ -127,7 +153,7 @@ final class SpaceScanCapture: NSObject, ObservableObject, ARSessionDelegate {
                 self.photos.append(photo)
                 self.cameraPositions[name] = photo.shot.location
                 self.photoCount = self.photos.count
-                if self.isActive { self.anchors.keys.forEach(self.queueMesh) }
+                if self.isActive, self.overlay == .photoCoverage { self.anchors.keys.forEach(self.queueMesh) }
             } catch {
                 if !writer.isCancelled {
                     self?.onFailure("Couldn't save the photo: \(error.localizedDescription)")
@@ -156,15 +182,19 @@ final class SpaceScanCapture: NSObject, ObservableObject, ARSessionDelegate {
     }
 
     private func renderUpdatedMeshes(at time: Double) {
-        guard !photos.isEmpty, meshWorker == nil, !pending.isEmpty, time - lastMeshUpdate >= 0.12 else { return }
+        guard overlay == .surfaceTypes || !photos.isEmpty,
+              meshWorker == nil, !pending.isEmpty, time - lastMeshUpdate >= 0.12 else { return }
         lastMeshUpdate = time
         let ids = Array(pending.prefix(4))
         pending.removeFirst(ids.count)
         dirty.subtract(ids)
-        let snapshots = ids.compactMap { anchors[$0].map(SpaceScanMesh.init(anchor:)) }
-        let photos = photos
+        let overlay = overlay
+        let snapshots = ids.compactMap { id in
+            anchors[id].map { SpaceScanMesh(anchor: $0, classifiesFaces: overlay == .surfaceTypes) }
+        }
+        let photos = overlay == .photoCoverage ? photos : []
         let worker = Task.detached(priority: .userInitiated) {
-            snapshots.map { $0.covered(by: photos) }
+            snapshots.map { $0.patch(covering: photos) }
         }
         meshWorker = worker
         Task { [weak self] in
@@ -181,21 +211,31 @@ final class SpaceScanCapture: NSObject, ObservableObject, ARSessionDelegate {
             if let overlay = overlays.removeValue(forKey: patch.id) { view.scene.removeAnchor(overlay) }
             return
         }
-        var descriptor = MeshDescriptor(name: "Photo coverage")
+        var descriptor = MeshDescriptor(name: overlay.rawValue)
         descriptor.positions = MeshBuffer(patch.positions)
         descriptor.primitives = .triangles(patch.indices)
+        if !patch.materialIndices.isEmpty {
+            descriptor.materials = .perFace(patch.materialIndices)
+        }
         guard let mesh = try? MeshResource.generate(from: [descriptor]) else { return }
+        let materials = patch.surfaceClasses.isEmpty
+            ? [coverageMaterial]
+            : patch.surfaceClasses.map { surfaceMaterials[Int($0.rawValue)] }
         if let entity = overlays[patch.id]?.children.first as? ModelEntity {
-            entity.model?.mesh = mesh
+            entity.model = ModelComponent(mesh: mesh, materials: materials)
         } else {
-            var material = UnlitMaterial(color: .systemGreen)
-            material.blending = .transparent(opacity: .init(floatLiteral: 0.35))
-            let entity = ModelEntity(mesh: mesh, materials: [material])
+            let entity = ModelEntity(mesh: mesh, materials: materials)
             let overlay = AnchorEntity(world: SIMD3<Float>.zero)
             overlay.addChild(entity)
             overlays[patch.id] = overlay
             view.scene.addAnchor(overlay)
         }
+    }
+
+    private static func overlayMaterial(color: UIColor) -> UnlitMaterial {
+        var material = UnlitMaterial(color: color)
+        material.blending = .transparent(opacity: .init(floatLiteral: 0.35))
+        return material
     }
 
     nonisolated func session(_ session: ARSession, didUpdate frame: ARFrame) {
@@ -287,14 +327,17 @@ private struct SpaceScanMesh: Sendable {
         let id: UUID
         var positions: [SIMD3<Float>] = []
         var indices: [UInt32] = []
+        var materialIndices: [UInt32] = []
+        var surfaceClasses: [ScanSurfaceClass] = []
     }
 
     let id: UUID
     let transform: simd_float4x4
     let vertices: [SIMD3<Float>]
     let indices: [UInt32]
+    let faceClasses: [ScanSurfaceClass]?
 
-    init(anchor: ARMeshAnchor) {
+    init(anchor: ARMeshAnchor, classifiesFaces: Bool) {
         id = anchor.identifier
         transform = anchor.transform
         let source = anchor.geometry.vertices
@@ -313,16 +356,34 @@ private struct SpaceScanMesh: Sendable {
             }
             return bytes.loadUnaligned(fromByteOffset: index * 4, as: UInt32.self)
         }
+        if classifiesFaces {
+            if let source = anchor.geometry.classification, source.count == faces.count {
+                let start = source.buffer.contents().advanced(by: source.offset)
+                faceClasses = (0..<source.count).map { index in
+                    ScanSurfaceClass(classificationByte: start.load(fromByteOffset: index * source.stride, as: UInt8.self))
+                }
+            } else {
+                faceClasses = Array(repeating: .none, count: faces.count)
+            }
+        } else {
+            faceClasses = nil
+        }
     }
 
-    func covered(by photos: [SpaceScanCoverage.Photo]) -> Patch {
+    func patch(covering photos: [SpaceScanCoverage.Photo]) -> Patch {
         var patch = Patch(id: id)
         let xyz = SpaceScanCoverage.xyz
-        let origin = xyz(transform.columns.3)
-        let radius = (vertices.map { simd_length_squared($0) }.max() ?? 0).squareRoot() + SpaceScanCoverage.maximumDistance
-        let nearby = photos.filter { simd_distance_squared($0.shot.location, origin) <= radius * radius }
-        guard !nearby.isEmpty else { return patch }
+        let nearby: [SpaceScanCoverage.Photo]
+        if faceClasses == nil {
+            let origin = xyz(transform.columns.3)
+            let radius = (vertices.map { simd_length_squared($0) }.max() ?? 0).squareRoot() + SpaceScanCoverage.maximumDistance
+            nearby = photos.filter { simd_distance_squared($0.shot.location, origin) <= radius * radius }
+            guard !nearby.isEmpty else { return patch }
+        } else {
+            nearby = []
+        }
         let world = vertices.map { xyz(transform * SIMD4($0, 1)) }
+        var materialSlots: [ScanSurfaceClass: UInt32] = [:]
         for index in stride(from: 0, to: indices.count - 2, by: 3) {
             if Task.isCancelled { return patch }
             let a = world[Int(indices[index])]
@@ -332,13 +393,31 @@ private struct SpaceScanMesh: Sendable {
             let length = simd_length(cross)
             guard length > 0.000001 else { continue }
             let normal = cross / length
-            let center = (a + b + c) / 3
-            guard nearby.contains(where: { $0.sees(center: center, normal: normal) }) else { continue }
+            if let faceClasses {
+                let surface = faceClasses[index / 3]
+                if let slot = materialSlots[surface] {
+                    patch.materialIndices.append(slot)
+                } else {
+                    let slot = UInt32(patch.surfaceClasses.count)
+                    materialSlots[surface] = slot
+                    patch.surfaceClasses.append(surface)
+                    patch.materialIndices.append(slot)
+                }
+            } else {
+                let center = (a + b + c) / 3
+                guard nearby.contains(where: { $0.sees(center: center, normal: normal) }) else { continue }
+            }
             let offset = normal * 0.015
             let start = UInt32(patch.positions.count)
             patch.positions.append(contentsOf: [a + offset, b + offset, c + offset])
             patch.indices.append(contentsOf: [start, start + 1, start + 2])
         }
         return patch
+    }
+}
+
+extension ScanSurfaceClass {
+    var color: UIColor {
+        UIColor(red: CGFloat(rgb.x), green: CGFloat(rgb.y), blue: CGFloat(rgb.z), alpha: 1)
     }
 }
