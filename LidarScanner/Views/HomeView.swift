@@ -39,6 +39,12 @@ struct HomeView: View {
                         subtitle: "Your face from the front TrueDepth camera, made into a printable bust STL.",
                         identifier: "faceScanButton", compact: compact
                     ) { activeMode = .face }
+                    ModeRow(
+                        systemImage: ScanKind.space.systemImage,
+                        title: "Space Scan",
+                        subtitle: "Walk slowly around a room or area and rebuild it as a textured 3D model you can view, share and print from.",
+                        identifier: "spaceScanButton", compact: compact
+                    ) { activeMode = .space }
                 } header: {
                     Text("New Scan")
                 } footer: {
@@ -120,6 +126,13 @@ private struct ScanModeView: View {
             }
         case .sketch:
             SketchView()
+        case .space:
+            if DeviceSupport.spaceScan {
+                SpaceScanView()
+            } else {
+                UnsupportedView(feature: "Space Scan",
+                                requirement: "an iPhone Pro or iPad Pro with a LiDAR sensor, running iOS 18 or later")
+            }
         }
     }
 }

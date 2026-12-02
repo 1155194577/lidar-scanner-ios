@@ -16,6 +16,17 @@ enum DeviceSupport {
             && PhotogrammetrySession.isSupported
     }
 
+    /// Space Scan is area-mode Object Capture, which Apple added in iOS 18.
+    @MainActor
+    static var spaceScan: Bool {
+        if #available(iOS 18.0, *) {
+            return !LaunchArguments.contains(LaunchArguments.forceUnsupported)
+                && ObjectCaptureSession.isSupported
+                && PhotogrammetrySession.isSupported
+        }
+        return false
+    }
+
     /// Photo Print measures height from LiDAR depth.
     @MainActor
     static var photoPrint: Bool {

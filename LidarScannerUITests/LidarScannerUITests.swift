@@ -27,6 +27,7 @@ final class LidarScannerUITests: XCTestCase {
         XCTAssertTrue(app.buttons["objectScanButton"].exists)
         XCTAssertTrue(app.buttons["photoPrintButton"].exists)
         XCTAssertTrue(app.buttons["faceScanButton"].exists)
+        XCTAssertTrue(app.buttons["spaceScanButton"].exists)
         XCTAssertTrue(app.buttons["myScansLink"].exists)
         XCTAssertEqual(app.staticTexts["scanCount"].label, "0")
     }
@@ -56,7 +57,7 @@ final class LidarScannerUITests: XCTestCase {
             XCTAssertTrue(app.progressIndicators["printProgressBar"].exists)
         }
         saveScreenshot(app, name: finished ? "home-banner-finished" : "home-banner-running")
-        for identifier in ["roomScanButton", "objectScanButton", "photoPrintButton", "faceScanButton", "settingsButton", "myScansLink"] {
+        for identifier in ["roomScanButton", "objectScanButton", "photoPrintButton", "faceScanButton", "spaceScanButton", "settingsButton", "myScansLink"] {
             XCTAssertTrue(app.buttons[identifier].isHittable, "Home row \(identifier) is blocked by the banner")
         }
         app.buttons["myScansLink"].tap()
@@ -93,6 +94,15 @@ final class LidarScannerUITests: XCTestCase {
 
     private static func gray(_ level: CGFloat) -> CGColor {
         CGColor(colorSpace: CGColorSpaceCreateDeviceGray(), components: [level / 255, 1])!
+    }
+
+    func testSpaceScanExplainsMissingLiDAR() {
+        // The simulator has no LiDAR, so Space Scan always takes the unsupported path there.
+        let app = launch(["-UITestForceUnsupported"])
+        app.buttons["spaceScanButton"].tap()
+        XCTAssertTrue(app.staticTexts["Space Scan Unavailable"].waitForExistence(timeout: 5))
+        app.buttons["closeButton"].tap()
+        XCTAssertTrue(app.buttons["spaceScanButton"].waitForExistence(timeout: 5))
     }
 
     func testRoomScanExplainsMissingLiDAR() {
