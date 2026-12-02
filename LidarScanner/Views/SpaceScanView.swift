@@ -288,6 +288,7 @@ final class SpaceScanModel: ObservableObject {
         phase = .reconstructing(0)
         var configuration = PhotogrammetrySession.Configuration()
         configuration.sampleOrdering = .sequential
+        configuration.isObjectMaskingEnabled = false
         let built = workspace.appendingPathComponent("Space.usdz")
 
         tasks.append(Task { [weak self] in
