@@ -24,7 +24,7 @@ struct SpaceScanView: View {
                     .frame(maxWidth: .infinity)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .overlay(alignment: .top) { topBar }
+                .overlay(alignment: .top) { topBar() }
             }
         }
         .onAppear { model.start(outputURL: store.newScanURL(kind: .space)) }
@@ -47,20 +47,14 @@ struct SpaceScanView: View {
                 .ignoresSafeArea()
         }
         VStack {
-            topBar
-                .overlay(alignment: .topTrailing) {
-                    if session.state == .capturing {
-                        CapturedPointsPreview(session: session)
-                            .padding()
-                    }
-                }
+            topBar(session: session)
             Spacer()
             SpaceCaptureControls(session: session)
                 .padding()
         }
     }
 
-    private var topBar: some View {
+    private func topBar(session: ObjectCaptureSession? = nil) -> some View {
         HStack {
             Button(model.isFinished ? "Close" : "Cancel") {
                 model.cancel()
@@ -68,6 +62,10 @@ struct SpaceScanView: View {
             }
             .buttonStyle(.bordered)
             Spacer()
+            if #available(iOS 18.0, *), let session,
+               SpaceScanModel.canReviewCoverage(state: session.state, shots: session.numberOfShotsTaken) {
+                SpaceCoverageButton(session: session)
+            }
         }
         .padding()
     }
@@ -101,20 +99,41 @@ struct SpaceScanView: View {
     }
 }
 
-/// The points Object Capture has reconstructed so far; gaps in the cloud still need photos.
-private struct CapturedPointsPreview: View {
+@available(iOS 18.0, *)
+private struct SpaceCoverageButton: View {
     let session: ObjectCaptureSession
+    @State private var isReviewing = false
 
     var body: some View {
-        VStack(spacing: 6) {
-            ObjectCapturePointCloudView(session: session)
-                .frame(width: 96, height: 96)
-                .clipped()
-            Text("Coverage")
-                .font(.caption)
+        Button("Coverage") {
+            session.pause()
+            isReviewing = true
         }
-        .padding(10)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
+        .buttonStyle(.bordered)
+        .sheet(isPresented: $isReviewing, onDismiss: resumeCapture) {
+            VStack(spacing: 16) {
+                Text("Capture Coverage")
+                    .font(.title2.bold())
+                GeometryReader { geometry in
+                    let side = min(geometry.size.width, geometry.size.height)
+                    ObjectCapturePointCloudView(session: session)
+                        .showShotLocations()
+                        .frame(width: side, height: side)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+                Text("Markers show where you took photos, not whether every surface is covered. Drag to look around.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                Button("Resume Capture") { isReviewing = false }
+                    .buttonStyle(.borderedProminent)
+            }
+            .padding()
+        }
+    }
+
+    private func resumeCapture() {
+        if session.state == .capturing { session.resume() }
     }
 }
 
@@ -204,6 +223,10 @@ private struct SpaceCaptureControls: View {
 /// stays off because the whole scene is the subject.
 @MainActor
 final class SpaceScanModel: ObservableObject {
+    nonisolated static func canReviewCoverage(state: ObjectCaptureSession.CaptureState, shots: Int) -> Bool {
+        state == .capturing && shots > 0
+    }
+
     enum CaptureFinish: Equatable {
         case unavailable, early, atLimit
 
