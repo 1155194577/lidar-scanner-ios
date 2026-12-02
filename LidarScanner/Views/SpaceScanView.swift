@@ -9,6 +9,7 @@ struct SpaceScanView: View {
     @Environment(\.dismiss) private var dismiss
     @StateObject private var model = SpaceScanModel()
     @State private var previewURL: URL?
+    @State private var highlightsCoverage = true
 
     var body: some View {
         ZStack {
@@ -39,9 +40,11 @@ struct SpaceScanView: View {
     private func captureArea(_ session: ObjectCaptureSession) -> some View {
         if #available(iOS 18.0, *) {
             // Hides the object-selection reticle so the start button reads as entering area mode.
-            ObjectCaptureView(session: session)
-                .hideObjectReticle()
-                .ignoresSafeArea()
+            ObjectCaptureView(session: session, cameraFeedOverlay: {
+                SpaceCoverageContrast(session: session, isEnabled: $highlightsCoverage)
+            })
+            .hideObjectReticle()
+            .ignoresSafeArea()
         } else {
             ObjectCaptureView(session: session)
                 .ignoresSafeArea()
@@ -64,6 +67,11 @@ struct SpaceScanView: View {
             Spacer()
             if #available(iOS 18.0, *), let session,
                SpaceScanModel.canReviewCoverage(state: session.state, shots: session.numberOfShotsTaken) {
+                Toggle(isOn: $highlightsCoverage) {
+                    Label("Coverage contrast", systemImage: "circle.lefthalf.filled")
+                        .labelStyle(.iconOnly)
+                }
+                .toggleStyle(.button)
                 SpaceCoverageButton(session: session)
             }
         }
@@ -96,6 +104,22 @@ struct SpaceScanView: View {
             Button("Try Again") { model.start(outputURL: store.newScanURL(kind: .space)) }
                 .buttonStyle(.borderedProminent)
         }
+    }
+}
+
+private struct SpaceCoverageContrast: View {
+    let session: ObjectCaptureSession
+    @Binding var isEnabled: Bool
+
+    var body: some View {
+        let highlight = SpaceScanModel.shouldHighlightCoverage(
+            state: session.state, shots: session.numberOfShotsTaken, enabled: isEnabled,
+            paused: session.isPaused, trackingNormally: session.cameraTracking == .normal
+        )
+        Color.black.opacity(highlight ? 0.38 : 0)
+            .ignoresSafeArea()
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 }
 
@@ -203,7 +227,7 @@ private struct SpaceCaptureControls: View {
             if finish == .atLimit {
                 return "Photo limit reached. Build this scan now. For more coverage, scan a smaller area separately."
             }
-            return "Move slowly along the walls, painting every surface like a brush. Include the floor, then raise the phone for a second row."
+            return "Bright dots show collected LiDAR points. Sweep sparse areas slowly from another angle, including the floor."
         default:
             return nil
         }
@@ -225,6 +249,12 @@ private struct SpaceCaptureControls: View {
 final class SpaceScanModel: ObservableObject {
     nonisolated static func canReviewCoverage(state: ObjectCaptureSession.CaptureState, shots: Int) -> Bool {
         state == .capturing && shots > 0
+    }
+
+    nonisolated static func shouldHighlightCoverage(
+        state: ObjectCaptureSession.CaptureState, shots: Int, enabled: Bool, paused: Bool, trackingNormally: Bool
+    ) -> Bool {
+        enabled && !paused && trackingNormally && canReviewCoverage(state: state, shots: shots)
     }
 
     enum CaptureFinish: Equatable {
