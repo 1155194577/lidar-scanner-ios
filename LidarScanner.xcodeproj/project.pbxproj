@@ -61,6 +61,7 @@
 		58E25F6CEEE5C8E3790D1E5D /* SpaceScanView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D6D1BE4631880804FE493E9D /* SpaceScanView.swift */; };
 		AC60900F97BD408682D25D0B /* SpaceScanCapture.swift in Sources */ = {isa = PBXBuildFile; fileRef = FABB388338D3400B994706A9 /* SpaceScanCapture.swift */; };
 		26F727169743481189761844 /* SpaceScanCoverage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1CD12D2DA7494C72997F1EC8 /* SpaceScanCoverage.swift */; };
+		5E1A7C2D9B3F4A6E8C0D1F23 /* SpaceScanUpright.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A2B4C6D8E0F1A3B5C7D9E14 /* SpaceScanUpright.swift */; };
 		F9E7A58D2EA90D6622BC0111 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = C65E56EFF2ACDCAA2E4C04BA /* Assets.xcassets */; };
 		FEF4702053871E2ABD5B9934 /* DepthCapture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6E46C9A1EB313C92BCA9EF56 /* DepthCapture.swift */; };
 /* End PBXBuildFile section */
@@ -104,6 +105,7 @@
 		D6D1BE4631880804FE493E9D /* SpaceScanView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpaceScanView.swift; sourceTree = "<group>"; };
 		FABB388338D3400B994706A9 /* SpaceScanCapture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpaceScanCapture.swift; sourceTree = "<group>"; };
 		1CD12D2DA7494C72997F1EC8 /* SpaceScanCoverage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpaceScanCoverage.swift; sourceTree = "<group>"; };
+		7A2B4C6D8E0F1A3B5C7D9E14 /* SpaceScanUpright.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpaceScanUpright.swift; sourceTree = "<group>"; };
 		5BA44A95E9C07A3E97B33581 /* ObjectScanCoaching.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ObjectScanCoaching.swift; sourceTree = "<group>"; };
 		5C087DF6219678C4951C8740 /* PhotoPrintTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoPrintTests.swift; sourceTree = "<group>"; };
 		6E46C9A1EB313C92BCA9EF56 /* DepthCapture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DepthCapture.swift; sourceTree = "<group>"; };
@@ -197,6 +199,7 @@
 			children = (
 				6E46C9A1EB313C92BCA9EF56 /* DepthCapture.swift */,
 				1CD12D2DA7494C72997F1EC8 /* SpaceScanCoverage.swift */,
+				7A2B4C6D8E0F1A3B5C7D9E14 /* SpaceScanUpright.swift */,
 				B8BFDFCA721B0D943DB447DC /* DeviceSupport.swift */,
 				11D27955B848FD430FD3595F /* FaceCapture.swift */,
 				4ADE67AD7F6A66051B9B8B61 /* KeychainStore.swift */,
@@ -433,6 +436,7 @@
 				58E25F6CEEE5C8E3790D1E5D /* SpaceScanView.swift in Sources */,
 				AC60900F97BD408682D25D0B /* SpaceScanCapture.swift in Sources */,
 				26F727169743481189761844 /* SpaceScanCoverage.swift in Sources */,
+				5E1A7C2D9B3F4A6E8C0D1F23 /* SpaceScanUpright.swift in Sources */,
 				683D19C30B97ACFEF138D529 /* LidarScannerApp.swift in Sources */,
 				C24888F67FB39306A56EFD6D /* MeshHoleFinder.swift in Sources */,
 				A29981C09E058299F6F20257 /* ModelGapView.swift in Sources */,

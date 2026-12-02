@@ -35,6 +35,8 @@ final class SpaceScanCapture: NSObject, ObservableObject, ARSessionDelegate {
     private weak var view: ARView?
     private var isActive = false
     private var photos: [SpaceScanCoverage.Photo] = []
+    /// ARKit camera position of each saved photo, keyed by its file name without extension.
+    private(set) var cameraPositions: [String: SIMD3<Float>] = [:]
     private var photoWriter: Task<SpaceScanCoverage.Photo, Error>?
     private var photoObserver: Task<Void, Never>?
     private var anchors: [UUID: ARMeshAnchor] = [:]
@@ -108,7 +110,8 @@ final class SpaceScanCapture: NSObject, ObservableObject, ARSessionDelegate {
         let shot = SpaceScanCoverage.Shot(transform: frame.camera.transform, time: frame.timestamp)
         guard SpaceScanCoverage.shouldTakePhoto(shot, after: photos.last?.shot, manual: manual) else { return }
         let frame = SpaceScanPhoto(frame: frame, shot: shot)
-        let url = images.appendingPathComponent(String(format: "%04d", photoCount + 1))
+        let name = String(format: "%04d", photoCount + 1)
+        let url = images.appendingPathComponent(name)
         isSavingPhoto = true
         let writer = Task.detached(priority: .userInitiated) { try frame.save(to: url) }
         photoWriter = writer
@@ -122,6 +125,7 @@ final class SpaceScanCapture: NSObject, ObservableObject, ARSessionDelegate {
                 let photo = try await writer.value
                 guard !writer.isCancelled, let self else { return }
                 self.photos.append(photo)
+                self.cameraPositions[name] = photo.shot.location
                 self.photoCount = self.photos.count
                 if self.isActive { self.anchors.keys.forEach(self.queueMesh) }
             } catch {
