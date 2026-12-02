@@ -16,12 +16,12 @@ enum DeviceSupport {
             && PhotogrammetrySession.isSupported
     }
 
-    /// Space Scan is area-mode Object Capture, which Apple added in iOS 18.
+    /// Space Scan needs LiDAR scene reconstruction and on-device photogrammetry.
     @MainActor
     static var spaceScan: Bool {
         if #available(iOS 18.0, *) {
             return !LaunchArguments.contains(LaunchArguments.forceUnsupported)
-                && ObjectCaptureSession.isSupported
+                && hasLiDAR
                 && PhotogrammetrySession.isSupported
         }
         return false
