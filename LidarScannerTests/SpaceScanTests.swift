@@ -3,6 +3,54 @@ import simd
 @testable import LidarScanner
 
 final class SpaceScanTests: XCTestCase {
+    func testUprightRotationUndoesUpsideDownReconstruction() throws {
+        let world = (0..<30).map { index -> SpaceScanUpright.Point in
+            let angle = Double(index) * 0.3
+            return [2 * cos(angle), 1.3 + 0.1 * sin(Double(index)), 1.5 * sin(angle)]
+        }
+        let model = world.map { SpaceScanUpright.Point($0.x, -$0.y, -$0.z) * 0.97 + [4, 1, -2] }
+        let rotation = try XCTUnwrap(SpaceScanUpright.rotation(fromModel: model, toWorld: world))
+        let up = rotation.apply([0, -1, 0])
+        XCTAssertEqual(up.y, 1, accuracy: 1e-6)
+        XCTAssertEqual(rotation.apply([1, 0, 0]).x, 1, accuracy: 1e-6)
+    }
+
+    func testUprightRotationNeedsCamerasThatPinItDown() {
+        let line = (0..<10).map { SpaceScanUpright.Point(Double($0), 1, 0) }
+        XCTAssertNil(SpaceScanUpright.rotation(fromModel: line, toWorld: line))
+        let square: [SpaceScanUpright.Point] = [[0, 0, 0], [1, 0, 0], [1, 0, 1], [0, 0, 1]]
+        XCTAssertNil(SpaceScanUpright.rotation(fromModel: Array(square.prefix(2)), toWorld: Array(square.prefix(2))))
+        XCTAssertNil(SpaceScanUpright.rotation(fromModel: square, toWorld: [[0, 0, 0], [3, 0, 0], [0, 0, 0.2], [0, 2, 1]]))
+    }
+
+    func testUprightPackageKeepsOriginalFilesBehindRotatedRootLayer() throws {
+        let entries = [
+            SpaceScanUpright.Entry(name: "baked_mesh.usdc", data: Data(repeating: 7, count: 100)),
+            SpaceScanUpright.Entry(name: "0/texture.png", data: Data((0..<255).map { UInt8($0) })),
+        ]
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let source = directory.appendingPathComponent("built.usdz")
+        let output = directory.appendingPathComponent("upright.usdz")
+        try SpaceScanUpright.storedArchive(entries).write(to: source)
+        let flip = SpaceScanUpright.Rotation(rows: [[1, 0, 0], [0, -1, 0], [0, 0, -1]])
+        try SpaceScanUpright.writeUpright(source, rotation: flip, to: output)
+
+        let archive = try Data(contentsOf: output)
+        let written = try SpaceScanUpright.readStoredEntries(archive)
+        XCTAssertEqual(written.map(\.name), ["Space.usda", "baked_mesh.usdc", "0/texture.png"])
+        XCTAssertEqual(Array(written.dropFirst()), entries)
+        let layer = String(decoding: written[0].data, as: UTF8.self)
+        XCTAssertTrue(layer.contains("(1, 0, 0, 0), (0, -1, 0, 0), (0, 0, -1, 0), (0, 0, 0, 1)"))
+        XCTAssertTrue(layer.contains("@./baked_mesh.usdc@"))
+        for entry in written {
+            let range = try XCTUnwrap(archive.range(of: entry.data))
+            XCTAssertEqual((range.lowerBound - archive.startIndex) % 64, 0, entry.name)
+        }
+        XCTAssertEqual(SpaceScanUpright.crc32(Data("123456789".utf8)), 0xCBF4_3926)
+    }
+
     func testPhotoCoverageRequiresVisibleFrontFacingSurfaceWithinRange() {
         let photo = makePhoto()
         XCTAssertTrue(photo.sees(center: [0, 0, -2], normal: [0, 0, 1]))

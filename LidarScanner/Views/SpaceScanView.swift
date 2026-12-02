@@ -224,12 +224,13 @@ final class SpaceScanModel: ObservableObject {
         buildTask = Task { [weak self] in
             await capture.finish()
             guard !Task.isCancelled, let self else { return }
+            let cameras = capture.cameraPositions
             self.capture = nil
-            await self.reconstruct(in: workspace, to: outputURL)
+            await self.reconstruct(in: workspace, to: outputURL, cameras: cameras)
         }
     }
 
-    private func reconstruct(in workspace: URL, to outputURL: URL) async {
+    private func reconstruct(in workspace: URL, to outputURL: URL, cameras: [String: SIMD3<Float>]) async {
         let images = workspace.appendingPathComponent("Images", isDirectory: true)
         let built = workspace.appendingPathComponent("Space.usdz")
         var configuration = PhotogrammetrySession.Configuration()
@@ -239,20 +240,28 @@ final class SpaceScanModel: ObservableObject {
         do {
             let session = try PhotogrammetrySession(input: images, configuration: configuration)
             photogrammetry = session
-            try session.process(requests: [.modelFile(url: built)])
+            try session.process(requests: [.modelFile(url: built), .poses])
+            var poses: PhotogrammetrySession.Poses?
+            var modelBuilt = false
+            var posesFinished = false
             for try await output in session.outputs {
                 guard !Task.isCancelled else { return }
                 switch output {
-                case .requestProgress(_, let fraction):
-                    phase = .reconstructing(fraction)
-                case .requestComplete:
-                    photogrammetry = nil
-                    save(built, to: outputURL)
-                    return
-                case .requestError(_, let error):
-                    photogrammetry = nil
-                    phase = .failed("Reconstruction failed: \(error.localizedDescription)")
-                    return
+                case .requestProgress(let request, let fraction):
+                    if case .modelFile = request { phase = .reconstructing(fraction) }
+                case .requestComplete(let request, let result):
+                    if case .poses(let estimated) = result { poses = estimated }
+                    if case .modelFile = request { modelBuilt = true } else if case .poses = request { posesFinished = true }
+                case .requestError(let request, let error):
+                    if case .poses = request {
+                        posesFinished = true
+                    } else {
+                        photogrammetry = nil
+                        phase = .failed("Reconstruction failed: \(error.localizedDescription)")
+                        return
+                    }
+                case .processingComplete:
+                    posesFinished = true
                 case .processingCancelled:
                     photogrammetry = nil
                     phase = .failed("Reconstruction was cancelled.")
@@ -260,10 +269,19 @@ final class SpaceScanModel: ObservableObject {
                 default:
                     break
                 }
+                if modelBuilt && posesFinished {
+                    photogrammetry = nil
+                    await save(built, to: outputURL, upright: Self.upright(poses, cameras: cameras))
+                    return
+                }
             }
             if !Task.isCancelled {
                 photogrammetry = nil
-                phase = .failed("Reconstruction ended before saving a model.")
+                if modelBuilt {
+                    await save(built, to: outputURL, upright: Self.upright(poses, cameras: cameras))
+                } else {
+                    phase = .failed("Reconstruction ended before saving a model.")
+                }
             }
         } catch {
             if !Task.isCancelled {
@@ -273,7 +291,36 @@ final class SpaceScanModel: ObservableObject {
         }
     }
 
-    private func save(_ built: URL, to outputURL: URL) {
+    private static func upright(_ poses: PhotogrammetrySession.Poses?,
+                                cameras: [String: SIMD3<Float>]) -> SpaceScanUpright.Rotation? {
+        guard let poses else { return nil }
+        var model: [SpaceScanUpright.Point] = []
+        var world: [SpaceScanUpright.Point] = []
+        for (sample, pose) in poses.posesBySample {
+            guard let name = poses.urlsBySample[sample]?.deletingPathExtension().lastPathComponent,
+                  let camera = cameras[name] else { continue }
+            model.append(SpaceScanUpright.Point(pose.translation))
+            world.append(SpaceScanUpright.Point(camera))
+        }
+        return SpaceScanUpright.rotation(fromModel: model, toWorld: world)
+    }
+
+    private func save(_ built: URL, to outputURL: URL, upright: SpaceScanUpright.Rotation?) async {
+        if let upright {
+            let written = await Task.detached(priority: .userInitiated) {
+                (try? SpaceScanUpright.writeUpright(built, rotation: upright, to: outputURL)) != nil
+            }.value
+            guard !Task.isCancelled else {
+                if written { try? FileManager.default.removeItem(at: outputURL) }
+                return
+            }
+            if written {
+                try? FileManager.default.removeItem(at: built)
+                phase = .done(outputURL)
+                return
+            }
+            try? FileManager.default.removeItem(at: outputURL)
+        }
         do {
             try FileManager.default.moveItem(at: built, to: outputURL)
             phase = .done(outputURL)
