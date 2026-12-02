@@ -716,6 +716,7 @@ final class PrintServiceTests: XCTestCase {
             return (404, "application/json", Data(#"{"detail":"unknown job"}"#.utf8))
         }
         let manager = PrintJobManager(defaults: defaults, notifications: false, makeService: { _, _ in try self.service() })
+        manager.sceneChanged(.active)
         manager.start(input: .photo(Data([1]), heightMM: 10), name: "Cold start", kind: "photo")
         let ready = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in manager.jobs.first?.result != nil }, object: nil)
         await fulfillment(of: [ready], timeout: 4)

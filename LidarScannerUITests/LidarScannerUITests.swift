@@ -154,6 +154,7 @@ final class LidarScannerUITests: XCTestCase {
         XCTAssertEqual(title.label, "1 part wasn't captured")
         XCTAssertTrue(app.staticTexts["gapSummary"].label.contains("on the side, about 13 cm across"))
         XCTAssertTrue(app.otherElements["gapModelView"].exists || app.descendants(matching: .any)["gapModelView"].exists)
+        XCTAssertTrue(app.buttons["exportFilledSTLButton"].exists)
         sleep(2)
         let shot = XCUIScreen.main.screenshot()
         let attachment = XCTAttachment(screenshot: shot)

@@ -31,6 +31,8 @@
 		1492841C092383DD4AD2F2AA /* OnDeviceTripoSR.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F456AD6A22C866EAC4B7B84 /* OnDeviceTripoSR.swift */; };
 		1FB8CEB8A7B8A495194D0EF2 /* PrintableMesh.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1615DF4DE019A8EFA57E04A4 /* PrintableMesh.swift */; };
 		7DE70F0DC44AE8C71A244F94 /* STLExporterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAF2A85F7D7E839B808E7602 /* STLExporterTests.swift */; };
+		D3C1B9A7F5E3D1C0B8A6F4E2 /* MeshHoleFiller.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E4F2A6B0C1D3E5F7A9B1C3D /* MeshHoleFiller.swift */; };
+		2F1E3D5C7B9A1F3E5D7C9B7A /* MeshHoleFillerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A7C9E1F3B5D7F9A1C3E5F71 /* MeshHoleFillerTests.swift */; };
 		C4D5E6F7890A1B2C3D4E5F61 /* RoomPlanExporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6F1E0D5C4B3A2918F7E6D5C4 /* RoomPlanExporter.swift */; };
 		0B1A29384756D5C4B3A29180 /* RoomPlanExporterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B5C /* RoomPlanExporterTests.swift */; };
 		5E0697DD80615CBBCD0B6552 /* OnDeviceMeshTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2C0D06C38A2752396FCA0A0 /* OnDeviceMeshTests.swift */; };
@@ -124,6 +126,8 @@
 		D2A43974317DDB51BA52BE0F /* MeshHoleFinderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeshHoleFinderTests.swift; sourceTree = "<group>"; };
 		D816C91F3745899FFA9D5632 /* PrintJobBanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrintJobBanner.swift; sourceTree = "<group>"; };
 		DAF2A85F7D7E839B808E7602 /* STLExporterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = STLExporterTests.swift; sourceTree = "<group>"; };
+		8E4F2A6B0C1D3E5F7A9B1C3D /* MeshHoleFiller.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeshHoleFiller.swift; sourceTree = "<group>"; };
+		5A7C9E1F3B5D7F9A1C3E5F71 /* MeshHoleFillerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeshHoleFillerTests.swift; sourceTree = "<group>"; };
 		6F1E0D5C4B3A2918F7E6D5C4 /* RoomPlanExporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoomPlanExporter.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60718293A4B5C /* RoomPlanExporterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoomPlanExporterTests.swift; sourceTree = "<group>"; };
 		B2C0D06C38A2752396FCA0A0 /* OnDeviceMeshTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnDeviceMeshTests.swift; sourceTree = "<group>"; };
@@ -148,6 +152,7 @@
 			children = (
 				4DC04ECF5F76D33ACA2794D6 /* FaceCaptureTests.swift */,
 				D2A43974317DDB51BA52BE0F /* MeshHoleFinderTests.swift */,
+				5A7C9E1F3B5D7F9A1C3E5F71 /* MeshHoleFillerTests.swift */,
 				745B90CA011A00DEC61B996E /* ObjectScanCoachingTests.swift */,
 				5C087DF6219678C4951C8740 /* PhotoPrintTests.swift */,
 				3E4B9C6E706A7F0A1044D1D6 /* PrintServiceTests.swift */,
@@ -189,6 +194,7 @@
 				11D27955B848FD430FD3595F /* FaceCapture.swift */,
 				4ADE67AD7F6A66051B9B8B61 /* KeychainStore.swift */,
 				471EDA3FC0EDA84EE2B301B7 /* MeshHoleFinder.swift */,
+				8E4F2A6B0C1D3E5F7A9B1C3D /* MeshHoleFiller.swift */,
 				5BA44A95E9C07A3E97B33581 /* ObjectScanCoaching.swift */,
 				86C1D1E620A18A53EC63D7A0 /* PrintJobManager.swift */,
 				0948124D94F88A05132C8D1C /* PrintService.swift */,
@@ -433,6 +439,7 @@
 				74F3DA10CEEDBA6012D63E72 /* STLExporter.swift in Sources */,
 				C4D5E6F7890A1B2C3D4E5F61 /* RoomPlanExporter.swift in Sources */,
 				CF6ED1ED7981AFAF892EFA80 /* MarchingCubes.swift in Sources */,
+				D3C1B9A7F5E3D1C0B8A6F4E2 /* MeshHoleFiller.swift in Sources */,
 				E5EA45F5B12368A7D5278D0D /* MarchingCubesTables.swift in Sources */,
 				1492841C092383DD4AD2F2AA /* OnDeviceTripoSR.swift in Sources */,
 				1FB8CEB8A7B8A495194D0EF2 /* PrintableMesh.swift in Sources */,
@@ -457,6 +464,7 @@
 			files = (
 				F0A6F33F1C122FBCB98161CB /* FaceCaptureTests.swift in Sources */,
 				F6597F5E96A92FC68294C84C /* MeshHoleFinderTests.swift in Sources */,
+				2F1E3D5C7B9A1F3E5D7C9B7A /* MeshHoleFillerTests.swift in Sources */,
 				2D785FF7AB729514C260F05A /* ObjectScanCoachingTests.swift in Sources */,
 				8667ED2BDD60E0D6F87B2D73 /* PhotoPrintTests.swift in Sources */,
 				F358299C9768C7B853CFBC26 /* PrintServiceTests.swift in Sources */,

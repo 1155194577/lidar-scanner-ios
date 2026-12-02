@@ -7,6 +7,9 @@ struct ObjectScanView: View {
     @StateObject private var model = ObjectScanModel()
     @State private var previewURL: URL?
     @State private var showsGuide = false
+    @State private var filledExportInProgress = false
+    @State private var filledSTLFile: STLFile?
+    @State private var filledExportError: String?
 
     var body: some View {
         ZStack {
@@ -42,6 +45,14 @@ struct ObjectScanView: View {
             if case .done = phase { store.reload() }
         }
         .quickLookPreview($previewURL)
+        .sheet(item: $filledSTLFile) { file in
+            STLDocumentPicker(file: file) { filledSTLFile = nil }
+        }
+        .alert("Couldn't export STL", isPresented: Binding(get: { filledExportError != nil }, set: { if !$0 { filledExportError = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(filledExportError ?? "")
+        }
         .sheet(isPresented: $showsGuide) { ObjectScanGuideView() }
     }
 
@@ -121,6 +132,18 @@ struct ObjectScanView: View {
         .buttonStyle(.borderedProminent)
         .controlSize(.large)
         .accessibilityIdentifier("rescanGapButton")
+        Button {
+            Task { await exportFilledSTL(url) }
+        } label: {
+            if filledExportInProgress {
+                ProgressView("Preparing STL…")
+            } else {
+                Label("Export STL (Filled)", systemImage: "arrow.down.to.line.compact")
+            }
+        }
+        .buttonStyle(.bordered)
+        .disabled(filledExportInProgress)
+        .accessibilityIdentifier("exportFilledSTLButton")
         HStack {
             Button("View in 3D") { previewURL = url }
             Spacer()
@@ -131,6 +154,17 @@ struct ObjectScanView: View {
             .accessibilityIdentifier("keepModelButton")
         }
         .buttonStyle(.bordered)
+    }
+
+    private func exportFilledSTL(_ url: URL) async {
+        guard !filledExportInProgress else { return }
+        filledExportInProgress = true
+        defer { filledExportInProgress = false }
+        do {
+            filledSTLFile = try await MeshHoleFiller.exportFilledSTL(from: url)
+        } catch {
+            filledExportError = error.localizedDescription
+        }
     }
 
     private static func place(_ side: MeshHole.Side) -> String {
