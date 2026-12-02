@@ -64,6 +64,12 @@ struct HomeView: View {
 
                 Section {
                     ModeRow(
+                        systemImage: ScanKind.space.systemImage,
+                        title: "Space Scan",
+                        subtitle: "Walk slowly around a room or area and rebuild it as a textured 3D model you can view, share and print from.",
+                        identifier: "spaceScanButton", compact: compact
+                    ) { activeMode = .space }
+                    ModeRow(
                         systemImage: ScanKind.sketch.systemImage,
                         title: "Sketch to 3D",
                         subtitle: "Photograph a drawing on paper and the ink becomes a printable 3D model. No LiDAR needed.",
@@ -120,6 +126,13 @@ private struct ScanModeView: View {
             }
         case .sketch:
             SketchView()
+        case .space:
+            if DeviceSupport.spaceScan {
+                SpaceScanView()
+            } else {
+                UnsupportedView(feature: "Space Scan",
+                                requirement: "an iPhone Pro or iPad Pro with a LiDAR sensor, running iOS 18 or later")
+            }
         }
     }
 }

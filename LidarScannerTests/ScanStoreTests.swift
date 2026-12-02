@@ -35,11 +35,14 @@ final class ScanStoreTests: XCTestCase {
         let store = ScanStore(directory: directory)
         try Data().write(to: store.newScanURL(kind: .room))
         try Data().write(to: store.newScanURL(kind: .object))
+        let spaceURL = store.newScanURL(kind: .space)
+        try Data().write(to: spaceURL)
         try Data().write(to: directory.appendingPathComponent("notes.txt"))
         store.reload()
-        XCTAssertEqual(store.scans.count, 2)
+        XCTAssertEqual(store.scans.count, 3)
         XCTAssertEqual(store.scans(of: .room).count, 1)
         XCTAssertEqual(store.scans(of: .object).count, 1)
+        XCTAssertEqual(store.scans(of: .space).map(\.url), [spaceURL])
     }
 
     func testDeleteRemovesFile() throws {

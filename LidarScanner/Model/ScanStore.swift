@@ -6,6 +6,7 @@ enum ScanKind: String, CaseIterable {
     case photo = "Photo Print"
     case face = "Face Print"
     case sketch = "Sketch"
+    case space = "Space"
 
     var systemImage: String {
         switch self {
@@ -14,6 +15,7 @@ enum ScanKind: String, CaseIterable {
         case .photo: return "camera.viewfinder"
         case .face: return "face.smiling"
         case .sketch: return "pencil.and.outline"
+        case .space: return "arkit"
         }
     }
 
@@ -163,7 +165,9 @@ final class ScanStore: ObservableObject {
     }
 
     nonisolated static func kind(forFileName name: String) -> ScanKind {
-        name.hasPrefix(ScanKind.room.rawValue + " ") ? .room : .object
+        if name.hasPrefix(ScanKind.room.rawValue + " ") { return .room }
+        if name.hasPrefix(ScanKind.space.rawValue + " ") { return .space }
+        return .object
     }
 
     nonisolated private static func sidecarURL(for url: URL) -> URL {

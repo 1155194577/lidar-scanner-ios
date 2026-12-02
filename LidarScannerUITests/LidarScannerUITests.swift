@@ -29,6 +29,9 @@ final class LidarScannerUITests: XCTestCase {
         XCTAssertTrue(app.buttons["faceScanButton"].exists)
         XCTAssertTrue(app.buttons["myScansLink"].exists)
         XCTAssertEqual(app.staticTexts["scanCount"].label, "0")
+        let space = app.buttons["spaceScanButton"]
+        if !space.isHittable { app.swipeUp() }
+        XCTAssertTrue(space.isHittable)
     }
 
     func testHomeRowsRemainTappableWithRunningPrint() throws {
@@ -61,6 +64,11 @@ final class LidarScannerUITests: XCTestCase {
         }
         app.buttons["myScansLink"].tap()
         XCTAssertTrue(app.navigationBars["My Scans"].waitForExistence(timeout: 5))
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        let space = app.buttons["spaceScanButton"]
+        if !space.isHittable { app.swipeUp() }
+        XCTAssertTrue(app.scrollViews["printJobBanner"].exists)
+        XCTAssertTrue(space.isHittable, "Home row spaceScanButton is blocked by the banner")
     }
 
     func testSketchTo3DRejectsBlankPage() throws {
@@ -93,6 +101,17 @@ final class LidarScannerUITests: XCTestCase {
 
     private static func gray(_ level: CGFloat) -> CGColor {
         CGColor(colorSpace: CGColorSpaceCreateDeviceGray(), components: [level / 255, 1])!
+    }
+
+    func testSpaceScanExplainsMissingLiDAR() {
+        // The simulator has no LiDAR, so Space Scan always takes the unsupported path there.
+        let app = launch(["-UITestForceUnsupported"])
+        let space = app.buttons["spaceScanButton"]
+        if !space.isHittable { app.swipeUp() }
+        space.tap()
+        XCTAssertTrue(app.staticTexts["Space Scan Unavailable"].waitForExistence(timeout: 5))
+        app.buttons["closeButton"].tap()
+        XCTAssertTrue(app.navigationBars["LiDAR Scanner"].waitForExistence(timeout: 5))
     }
 
     func testRoomScanExplainsMissingLiDAR() {
@@ -509,7 +528,8 @@ final class LidarScannerUITests: XCTestCase {
 
     func testPhotoPrintSendsPhotoAndHeightAndOpensSTL() throws {
         try requirePrintStub()
-        let app = launch(["-UITestFakePhotoCapture", "-UITestFakePitch", "5", "-printBaseURL", Self.stubURL, "-printAPIToken", Self.stubToken])
+        let app = launch(["-UITestFakePhotoCapture", "-UITestFakePitch", "5", "-printBaseURL", Self.stubURL,
+                          "-printAPIToken", Self.stubToken, "-printOptimise", "NO"])
         app.buttons["photoPrintButton"].tap()
 
         XCTAssertEqual(app.staticTexts["photoHeight"].waitForExistence(timeout: 5) ? app.staticTexts["photoHeight"].label : nil, "Height: 120 mm")
@@ -635,7 +655,8 @@ final class LidarScannerUITests: XCTestCase {
     }
 
     private func printPhoto(baseURL: String) throws {
-        let app = launch(["-UITestFakePhotoCapture", "-UITestFakePitch", "5", "-printBaseURL", baseURL, "-printAPIToken", Self.stubToken])
+        let app = launch(["-UITestFakePhotoCapture", "-UITestFakePitch", "5", "-printBaseURL", baseURL,
+                          "-printAPIToken", Self.stubToken, "-printOptimise", "NO"])
         app.buttons["photoPrintButton"].tap()
         XCTAssertTrue(app.buttons["takePhotoAndPrintButton"].waitForExistence(timeout: 5))
         app.buttons["takePhotoAndPrintButton"].tap()
