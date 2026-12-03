@@ -45,6 +45,10 @@ final class ScanMeshOverlay {
         anchors.keys.forEach(queueMesh)
     }
 
+    func pointCloudSnapshots(classifiesFaces: Bool) -> [ScanMeshSnapshot] {
+        anchors.values.map { ScanMeshSnapshot(anchor: $0, classifiesFaces: classifiesFaces) }
+    }
+
     func clearRenderedMeshes() {
         meshWorker?.cancel()
         meshWorker = nil
@@ -130,7 +134,7 @@ struct ScanSurfaceLegend: View {
     }
 }
 
-private struct ScanMeshSnapshot: Sendable {
+struct ScanMeshSnapshot: Sendable {
     struct Patch: Sendable {
         let id: UUID
         var positions: [SIMD3<Float>] = []
@@ -221,6 +225,26 @@ private struct ScanMeshSnapshot: Sendable {
             patch.indices.append(contentsOf: [start, start + 1, start + 2])
         }
         return patch
+    }
+
+    func appendPoints(to points: inout [ScanPoint]) throws {
+        let world = vertices.map { SpaceScanCoverage.xyz(transform * SIMD4($0, 1)) }
+        for face in 0..<(indices.count / 3) {
+            if face.isMultiple(of: 4096) { try Task.checkCancellation() }
+            let offset = face * 3
+            let i = Int(indices[offset]), j = Int(indices[offset + 1]), k = Int(indices[offset + 2])
+            guard max(i, j, k) < world.count else { continue }
+            let a = world[i], b = world[j], c = world[k]
+            let area = simd_length_squared(simd_cross(b - a, c - a))
+            guard area.isFinite, area > 0 else { continue }
+            let surface = faceClasses?[face] ?? .none
+            let rgb = surface.rgb
+            points.append(ScanPoint(
+                position: ScanPoint.zUp((a + b + c) / 3),
+                color: [UInt8((rgb.x * 255).rounded()), UInt8((rgb.y * 255).rounded()), UInt8((rgb.z * 255).rounded())],
+                classification: surface.rawValue
+            ))
+        }
     }
 }
 

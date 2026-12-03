@@ -234,7 +234,7 @@ final class SpaceScanModel: ObservableObject {
               CaptureFinish(shots: capture.photoCount, limit: capture.photoLimit) != .unavailable else { return }
         phase = .reconstructing(0)
         buildTask = Task { [weak self] in
-            await capture.finish()
+            await capture.finish(pointCloudURL: workspace.appendingPathComponent("Capture.lidarpoints"))
             guard !Task.isCancelled, let self else { return }
             let cameras = capture.cameraPositions
             self.capture = nil
@@ -283,14 +283,14 @@ final class SpaceScanModel: ObservableObject {
                 }
                 if modelBuilt && posesFinished {
                     photogrammetry = nil
-                    await save(built, to: outputURL, upright: Self.upright(poses, cameras: cameras))
+                    await save(built, from: workspace, to: outputURL, upright: Self.upright(poses, cameras: cameras))
                     return
                 }
             }
             if !Task.isCancelled {
                 photogrammetry = nil
                 if modelBuilt {
-                    await save(built, to: outputURL, upright: Self.upright(poses, cameras: cameras))
+                    await save(built, from: workspace, to: outputURL, upright: Self.upright(poses, cameras: cameras))
                 } else {
                     phase = .failed("Reconstruction ended before saving a model.")
                 }
@@ -317,7 +317,23 @@ final class SpaceScanModel: ObservableObject {
         return SpaceScanUpright.rotation(fromModel: model, toWorld: world)
     }
 
-    private func save(_ built: URL, to outputURL: URL, upright: SpaceScanUpright.Rotation?) async {
+    private func save(_ built: URL, from workspace: URL, to outputURL: URL, upright: SpaceScanUpright.Rotation?) async {
+        func complete() async {
+            let capture = workspace.appendingPathComponent("Capture.lidarpoints")
+            if FileManager.default.fileExists(atPath: capture.path) {
+                let destination = await Task.detached(priority: .userInitiated) {
+                    PointCloudWriter.captureURL(for: outputURL)
+                }.value
+                guard !Task.isCancelled else {
+                    try? FileManager.default.removeItem(at: outputURL)
+                    return
+                }
+                if let destination {
+                    try? FileManager.default.moveItem(at: capture, to: destination)
+                }
+            }
+            phase = .done(outputURL)
+        }
         if let upright {
             let written = await Task.detached(priority: .userInitiated) {
                 (try? SpaceScanUpright.writeUpright(built, rotation: upright, to: outputURL)) != nil
@@ -328,14 +344,14 @@ final class SpaceScanModel: ObservableObject {
             }
             if written {
                 try? FileManager.default.removeItem(at: built)
-                phase = .done(outputURL)
+                await complete()
                 return
             }
             try? FileManager.default.removeItem(at: outputURL)
         }
         do {
             try FileManager.default.moveItem(at: built, to: outputURL)
-            phase = .done(outputURL)
+            await complete()
         } catch {
             phase = .failed("Couldn't save the model: \(error.localizedDescription)")
         }

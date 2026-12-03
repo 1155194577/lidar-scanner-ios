@@ -68,8 +68,18 @@ final class LidarScannerUITests: XCTestCase {
         app.buttons["myScansLink"].tap()
         XCTAssertTrue(app.navigationBars["My Scans"].waitForExistence(timeout: 5))
         app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(app.navigationBars["LiDAR Scanner"].waitForExistence(timeout: 5))
+        let homeList = app.collectionViews.firstMatch
+        XCTAssertTrue(homeList.waitForExistence(timeout: 5))
+        homeList.swipeUp()
         let space = app.buttons["spaceScanButton"]
-        if !space.isHittable { app.swipeUp() }
+        let rowVisible = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            guard space.exists else { return false }
+            let row = space.frame
+            return !row.isEmpty && homeList.frame.contains(CGPoint(x: row.midX, y: row.midY))
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [rowVisible], timeout: 5), .completed,
+                       "Space Scan row did not scroll into view")
         XCTAssertTrue(app.scrollViews["printJobBanner"].exists)
         XCTAssertTrue(space.isHittable, "Home row spaceScanButton is blocked by the banner")
     }
