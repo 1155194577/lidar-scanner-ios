@@ -115,13 +115,15 @@ struct SpaceScanView: View {
         }
         VStack {
             topBar
+                .overlay(alignment: .topTrailing) {
+                    if session.state == .capturing {
+                        CapturedPointsPreview(session: session)
+                            .padding()
+                    }
+                }
             Spacer()
             if session.state == .capturing, let blueprint = Binding($blueprint) {
                 SpaceBlueprintPanel(blueprint: blueprint)
-                    .padding(.horizontal)
-            }
-            if session.state == .capturing {
-                CapturedPointsPreview(session: session)
                     .padding(.horizontal)
             }
             SpaceCaptureControls(session: session, paintedWalls: paintedWalls, remainingWalls: remainingWalls)
@@ -362,10 +364,10 @@ private struct CapturedPointsPreview: View {
     var body: some View {
         VStack(spacing: 6) {
             ObjectCapturePointCloudView(session: session)
-                .frame(height: 220)
-            Text("Captured so far. Keep sweeping every surface — from several heights — until the cloud is full.")
-                .font(.footnote)
-                .multilineTextAlignment(.center)
+                .frame(width: 96, height: 96)
+                .clipped()
+            Text("Coverage")
+                .font(.caption)
         }
         .padding(10)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
@@ -394,8 +396,14 @@ private struct SpaceCaptureControls: View {
                 case .capturing:
                     photoCount
                     Spacer()
-                    if session.numberOfShotsTaken >= 5 {
+                    switch finish {
+                    case .unavailable:
+                        EmptyView()
+                    case .early:
                         Button("Finish & Build") { confirmsEarlyFinish = true }
+                            .buttonStyle(.borderedProminent)
+                    case .atLimit:
+                        Button("Finish & Build") { session.finish() }
                             .buttonStyle(.borderedProminent)
                     }
                 case .finishing:
@@ -415,6 +423,10 @@ private struct SpaceCaptureControls: View {
         }
     }
 
+    private var finish: SpaceScanModel.CaptureFinish {
+        SpaceScanModel.CaptureFinish(shots: session.numberOfShotsTaken, limit: session.maximumNumberOfInputImages)
+    }
+
     private var finishTitle: String {
         remainingWalls > 0 ? "Finish with walls left?" : "Finish with fewer photos?"
     }
@@ -424,7 +436,7 @@ private struct SpaceCaptureControls: View {
         if remainingWalls > 0 {
             parts.append("\(remainingWalls) of \(paintedWalls + remainingWalls) walls aren't painted yet, so those surfaces may be missing.")
         }
-        if session.numberOfShotsTaken < 5 {
+        if finish == .unavailable {
             parts.append("Areas captured with fewer photos come out worse.")
         }
         if parts.isEmpty {
@@ -445,6 +457,9 @@ private struct SpaceCaptureControls: View {
         case .ready:
             return "Aim anywhere in the space and tap Start Capture — no box needed."
         case .capturing:
+            if finish == .atLimit {
+                return "Photo limit reached. Build this scan now. For more coverage, scan a smaller area separately."
+            }
             return "Move slowly along the walls, painting every surface like a brush. Include the floor, then raise the phone for a second row."
         default:
             return nil
@@ -465,6 +480,20 @@ private struct SpaceCaptureControls: View {
 /// stays off because the whole scene is the subject.
 @MainActor
 final class SpaceScanModel: ObservableObject {
+    enum CaptureFinish: Equatable {
+        case unavailable, early, atLimit
+
+        init(shots: Int, limit: Int) {
+            if shots >= limit {
+                self = .atLimit
+            } else if shots >= 5 {
+                self = .early
+            } else {
+                self = .unavailable
+            }
+        }
+    }
+
     enum Phase: Equatable {
         case idle, preparing, capturing
         case reconstructing(Double)
@@ -536,7 +565,7 @@ final class SpaceScanModel: ObservableObject {
         let session = ObjectCaptureSession()
         // Area mode: skip startDetecting() entirely and go straight to capturing.
         var configuration = ObjectCaptureSession.Configuration()
-        configuration.isOverCaptureEnabled = true
+        configuration.isOverCaptureEnabled = false
         session.start(imagesDirectory: images, configuration: configuration)
         self.session = session
         phase = .capturing
@@ -567,6 +596,7 @@ final class SpaceScanModel: ObservableObject {
         phase = .reconstructing(0)
         var configuration = PhotogrammetrySession.Configuration()
         configuration.sampleOrdering = .sequential
+        configuration.isObjectMaskingEnabled = false
         let built = workspace.appendingPathComponent("Space.usdz")
 
         tasks.append(Task { [weak self] in

@@ -23,6 +23,7 @@
 		5F97E84126558BAE031049BB /* ScansListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A3E8DCDB974B375AADE89EB2 /* ScansListView.swift */; };
 		683D19C30B97ACFEF138D529 /* LidarScannerApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 943C6B93CDBEF4C325CA7E88 /* LidarScannerApp.swift */; };
 		6A57E1C78638338120EDC3CD /* ScanStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 87F0A168FB8895BC010B38B4 /* ScanStoreTests.swift */; };
+		90C88F6B551F4C46B2C9F177 /* SpaceScanTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2ACA967EFF39408AAB0BD3B5 /* SpaceScanTests.swift */; };
 		6F17BE26927A05A6DA0E0B4F /* LidarScannerUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD0AB86940F3D7F42A85C0A6 /* LidarScannerUITests.swift */; };
 		7205225AFA1B5179CFF21200 /* DeviceSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = B8BFDFCA721B0D943DB447DC /* DeviceSupport.swift */; };
 		74F3DA10CEEDBA6012D63E72 /* STLExporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = B758C4696E00787E91415462 /* STLExporter.swift */; };
@@ -108,6 +109,7 @@
 		847C4A0C1369226AF4808EE4 /* SampleCube.usdz */ = {isa = PBXFileReference; lastKnownFileType = file.usdz; path = SampleCube.usdz; sourceTree = "<group>"; };
 		86C1D1E620A18A53EC63D7A0 /* PrintJobManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrintJobManager.swift; sourceTree = "<group>"; };
 		87F0A168FB8895BC010B38B4 /* ScanStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScanStoreTests.swift; sourceTree = "<group>"; };
+		2ACA967EFF39408AAB0BD3B5 /* SpaceScanTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpaceScanTests.swift; sourceTree = "<group>"; };
 		943C6B93CDBEF4C325CA7E88 /* LidarScannerApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LidarScannerApp.swift; sourceTree = "<group>"; };
 		9798F21055C5CDEBEF097AA8 /* OpenBox.usdz */ = {isa = PBXFileReference; lastKnownFileType = file.usdz; path = OpenBox.usdz; sourceTree = "<group>"; };
 		9EEA2B6DD210C068DEE835B6 /* LidarScanner.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = LidarScanner.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -157,6 +159,7 @@
 				5C087DF6219678C4951C8740 /* PhotoPrintTests.swift */,
 				3E4B9C6E706A7F0A1044D1D6 /* PrintServiceTests.swift */,
 				87F0A168FB8895BC010B38B4 /* ScanStoreTests.swift */,
+				2ACA967EFF39408AAB0BD3B5 /* SpaceScanTests.swift */,
 				A1B2C3D4E5F60718293A4B5C /* RoomPlanExporterTests.swift */,
 				B8D6A3F1C9E4057D2A6B8F3C /* SketchImageProcessorTests.swift */,
 				DAF2A85F7D7E839B808E7602 /* STLExporterTests.swift */,
@@ -472,6 +475,7 @@
 				0B1A29384756D5C4B3A29180 /* RoomPlanExporterTests.swift in Sources */,
 				5E0697DD80615CBBCD0B6552 /* OnDeviceMeshTests.swift in Sources */,
 				6A57E1C78638338120EDC3CD /* ScanStoreTests.swift in Sources */,
+				90C88F6B551F4C46B2C9F177 /* SpaceScanTests.swift in Sources */,
 				E1A9C5B7D3F8026A4C9E1B5D /* SketchImageProcessorTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
