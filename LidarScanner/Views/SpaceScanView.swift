@@ -318,11 +318,19 @@ final class SpaceScanModel: ObservableObject {
     }
 
     private func save(_ built: URL, from workspace: URL, to outputURL: URL, upright: SpaceScanUpright.Rotation?) async {
-        func complete() {
+        func complete() async {
             let capture = workspace.appendingPathComponent("Capture.lidarpoints")
-            if FileManager.default.fileExists(atPath: capture.path),
-               let destination = PointCloudWriter.captureURL(for: outputURL) {
-                try? FileManager.default.moveItem(at: capture, to: destination)
+            if FileManager.default.fileExists(atPath: capture.path) {
+                let destination = await Task.detached(priority: .userInitiated) {
+                    PointCloudWriter.captureURL(for: outputURL)
+                }.value
+                guard !Task.isCancelled else {
+                    try? FileManager.default.removeItem(at: outputURL)
+                    return
+                }
+                if let destination {
+                    try? FileManager.default.moveItem(at: capture, to: destination)
+                }
             }
             phase = .done(outputURL)
         }
@@ -336,14 +344,14 @@ final class SpaceScanModel: ObservableObject {
             }
             if written {
                 try? FileManager.default.removeItem(at: built)
-                complete()
+                await complete()
                 return
             }
             try? FileManager.default.removeItem(at: outputURL)
         }
         do {
             try FileManager.default.moveItem(at: built, to: outputURL)
-            complete()
+            await complete()
         } catch {
             phase = .failed("Couldn't save the model: \(error.localizedDescription)")
         }

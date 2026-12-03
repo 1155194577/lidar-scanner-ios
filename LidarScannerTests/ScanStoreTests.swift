@@ -70,7 +70,13 @@ final class ScanStoreTests: XCTestCase {
         let reloaded = ScanStore(directory: directory)
         XCTAssertEqual(reloaded.scans.map(\.url), [renamed])
         XCTAssertEqual(try PointCloudWriter.readCapture(at: capture), points)
-        try reloaded.delete(XCTUnwrap(reloaded.scans.first))
+        let restored = directory.appendingPathComponent("Restored.usdz")
+        try FileManager.default.copyItem(at: renamed, to: restored)
+        reloaded.reload()
+
+        try reloaded.delete(XCTUnwrap(reloaded.scans.first { $0.url == renamed }))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: capture.path))
+        try reloaded.delete(XCTUnwrap(reloaded.scans.first { $0.url == restored }))
         XCTAssertFalse(FileManager.default.fileExists(atPath: capture.path))
     }
 

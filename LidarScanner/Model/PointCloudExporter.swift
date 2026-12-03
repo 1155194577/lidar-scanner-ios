@@ -16,9 +16,12 @@ final class PointCloudFile: Identifiable, Sendable {
 enum PointCloudExporter {
     @MainActor
     static func export(_ source: URL, format: PointCloudFormat) async throws -> PointCloudFile {
-        let capture = PointCloudWriter.captureURL(for: source).flatMap {
-            FileManager.default.fileExists(atPath: $0.path) ? $0 : nil
-        }
+        let capture = await Task.detached(priority: .userInitiated) {
+            PointCloudWriter.captureURL(for: source).flatMap {
+                FileManager.default.fileExists(atPath: $0.path) ? $0 : nil
+            }
+        }.value
+        try Task.checkCancellation()
         let parts: [STLExporter.MeshPart]
         if capture != nil {
             parts = []
