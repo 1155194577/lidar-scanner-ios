@@ -80,6 +80,23 @@ final class PointCloudWriterTests: XCTestCase {
         XCTAssertThrowsError(try PointCloudWriter.readCapture(at: url))
     }
 
+    func testCaptureFollowsRenameAndIsNotReusedByReplacementScan() throws {
+        let directory = temporaryURL()
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let original = directory.appendingPathComponent("Original.usdz")
+        let renamed = directory.appendingPathComponent("Renamed.usdz")
+        try Data([1]).write(to: original)
+        let capture = try XCTUnwrap(PointCloudWriter.captureURL(for: original))
+        try PointCloudWriter.writeCapture(points, to: capture)
+
+        try FileManager.default.moveItem(at: original, to: renamed)
+        try Data([2]).write(to: original)
+
+        XCTAssertEqual(PointCloudWriter.captureURL(for: renamed), capture)
+        XCTAssertNotEqual(PointCloudWriter.captureURL(for: original), capture)
+    }
+
     func testRejectsEmptyAndInvalidClouds() {
         XCTAssertThrowsError(try export(.e57, points: []))
         XCTAssertThrowsError(try export(.plyASCII, points: [ScanPoint(position: [.nan, 0, 0])]))

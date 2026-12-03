@@ -30,9 +30,16 @@ enum PointCloudFormat: String, CaseIterable, Sendable {
 }
 
 enum PointCloudWriter {
-    static func captureURL(for scanURL: URL) -> URL {
-        let name = scanURL.deletingPathExtension().lastPathComponent
-        return scanURL.deletingLastPathComponent().appendingPathComponent(".\(name).lidarpoints")
+    static func captureURL(for scanURL: URL, fileManager: FileManager = .default) -> URL? {
+        guard let attributes = try? fileManager.attributesOfItem(atPath: scanURL.path),
+              let inode = (attributes[.systemFileNumber] as? NSNumber)?.uint64Value,
+              let modified = attributes[.modificationDate] as? Date else { return nil }
+        // The inode survives a rename; the timestamps distinguish replaced or rewritten files.
+        let created = attributes[.creationDate] as? Date
+        let creationBits = created?.timeIntervalSinceReferenceDate.bitPattern ?? 0
+        let modificationBits = modified.timeIntervalSinceReferenceDate.bitPattern
+        let key = [inode, creationBits, modificationBits].map { String($0, radix: 16) }.joined(separator: "-")
+        return scanURL.deletingLastPathComponent().appendingPathComponent(".capture-\(key).lidarpoints")
     }
 
     enum ExportError: LocalizedError {

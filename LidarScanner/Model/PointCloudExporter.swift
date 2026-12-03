@@ -16,10 +16,11 @@ final class PointCloudFile: Identifiable, Sendable {
 enum PointCloudExporter {
     @MainActor
     static func export(_ source: URL, format: PointCloudFormat) async throws -> PointCloudFile {
-        let capture = PointCloudWriter.captureURL(for: source)
-        let hasCapture = FileManager.default.fileExists(atPath: capture.path)
+        let capture = PointCloudWriter.captureURL(for: source).flatMap {
+            FileManager.default.fileExists(atPath: $0.path) ? $0 : nil
+        }
         let parts: [STLExporter.MeshPart]
-        if hasCapture {
+        if capture != nil {
             parts = []
         } else {
             let root = try await STLExporter.loadModel(at: source)
@@ -31,7 +32,7 @@ enum PointCloudExporter {
 
         let name = source.deletingPathExtension().lastPathComponent
         let writer = Task.detached(priority: .userInitiated) {
-            let points = try hasCapture ? PointCloudWriter.readCapture(at: capture) : meshVertices(parts)
+            let points = try capture.map(PointCloudWriter.readCapture(at:)) ?? meshVertices(parts)
             let directory = FileManager.default.temporaryDirectory
                 .appendingPathComponent(UUID().uuidString, isDirectory: true)
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)

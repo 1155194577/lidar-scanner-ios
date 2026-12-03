@@ -24,8 +24,10 @@ final class STLExporterTests: XCTestCase {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
         defer { try? FileManager.default.removeItem(at: directory) }
         let source = directory.appendingPathComponent("Scan.usdz")
+        try Data().write(to: source)
         let point = ScanPoint(position: [1, 2, 3], color: [1, 2, 3], classification: 4)
-        try PointCloudWriter.writeCapture([point], to: PointCloudWriter.captureURL(for: source))
+        let capture = try XCTUnwrap(PointCloudWriter.captureURL(for: source))
+        try PointCloudWriter.writeCapture([point], to: capture)
         let file = try await PointCloudExporter.export(source, format: .plyASCII)
         XCTAssertEqual(file.url.lastPathComponent, "Scan.ply")
         XCTAssertTrue(try String(contentsOf: file.url, encoding: .utf8).hasSuffix("1.0 2.0 3.0 1 2 3 4\n"))

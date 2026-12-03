@@ -320,8 +320,9 @@ final class SpaceScanModel: ObservableObject {
     private func save(_ built: URL, from workspace: URL, to outputURL: URL, upright: SpaceScanUpright.Rotation?) async {
         func complete() {
             let capture = workspace.appendingPathComponent("Capture.lidarpoints")
-            if FileManager.default.fileExists(atPath: capture.path) {
-                try? FileManager.default.moveItem(at: capture, to: PointCloudWriter.captureURL(for: outputURL))
+            if FileManager.default.fileExists(atPath: capture.path),
+               let destination = PointCloudWriter.captureURL(for: outputURL) {
+                try? FileManager.default.moveItem(at: capture, to: destination)
             }
             phase = .done(outputURL)
         }
