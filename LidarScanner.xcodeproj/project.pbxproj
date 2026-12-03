@@ -60,6 +60,7 @@
 		E1A9C5B7D3F8026A4C9E1B5D /* SketchImageProcessorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B8D6A3F1C9E4057D2A6B8F3C /* SketchImageProcessorTests.swift */; };
 		58E25F6CEEE5C8E3790D1E5D /* SpaceScanView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D6D1BE4631880804FE493E9D /* SpaceScanView.swift */; };
 		AC60900F97BD408682D25D0B /* SpaceScanCapture.swift in Sources */ = {isa = PBXBuildFile; fileRef = FABB388338D3400B994706A9 /* SpaceScanCapture.swift */; };
+		3E5310044E444A8D9C8C954F /* ScanMeshOverlay.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6CCBBC1A92374F6A8EA8B977 /* ScanMeshOverlay.swift */; };
 		26F727169743481189761844 /* SpaceScanCoverage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1CD12D2DA7494C72997F1EC8 /* SpaceScanCoverage.swift */; };
 		5E1A7C2D9B3F4A6E8C0D1F23 /* SpaceScanUpright.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A2B4C6D8E0F1A3B5C7D9E14 /* SpaceScanUpright.swift */; };
 		35698C6B84B84908B226E9F2 /* ScanSurfaceClass.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8C7D95A12B044AF5905CACF6 /* ScanSurfaceClass.swift */; };
@@ -106,6 +107,7 @@
 		B8D6A3F1C9E4057D2A6B8F3C /* SketchImageProcessorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SketchImageProcessorTests.swift; sourceTree = "<group>"; };
 		D6D1BE4631880804FE493E9D /* SpaceScanView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpaceScanView.swift; sourceTree = "<group>"; };
 		FABB388338D3400B994706A9 /* SpaceScanCapture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpaceScanCapture.swift; sourceTree = "<group>"; };
+		6CCBBC1A92374F6A8EA8B977 /* ScanMeshOverlay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScanMeshOverlay.swift; sourceTree = "<group>"; };
 		1CD12D2DA7494C72997F1EC8 /* SpaceScanCoverage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpaceScanCoverage.swift; sourceTree = "<group>"; };
 		7A2B4C6D8E0F1A3B5C7D9E14 /* SpaceScanUpright.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpaceScanUpright.swift; sourceTree = "<group>"; };
 		8C7D95A12B044AF5905CACF6 /* ScanSurfaceClass.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScanSurfaceClass.swift; sourceTree = "<group>"; };
@@ -194,6 +196,7 @@
 				5F2B8D4A9E631C70A3D5B9E2 /* SketchView.swift */,
 				D6D1BE4631880804FE493E9D /* SpaceScanView.swift */,
 				FABB388338D3400B994706A9 /* SpaceScanCapture.swift */,
+				6CCBBC1A92374F6A8EA8B977 /* ScanMeshOverlay.swift */,
 				17B0A8367A49E6E815818FED /* STLPreview.swift */,
 			);
 			path = Views;
@@ -441,6 +444,7 @@
 				9C4E7A2B6F0D93A5B8E1C47D /* SketchView.swift in Sources */,
 				58E25F6CEEE5C8E3790D1E5D /* SpaceScanView.swift in Sources */,
 				AC60900F97BD408682D25D0B /* SpaceScanCapture.swift in Sources */,
+				3E5310044E444A8D9C8C954F /* ScanMeshOverlay.swift in Sources */,
 				26F727169743481189761844 /* SpaceScanCoverage.swift in Sources */,
 				5E1A7C2D9B3F4A6E8C0D1F23 /* SpaceScanUpright.swift in Sources */,
 				35698C6B84B84908B226E9F2 /* ScanSurfaceClass.swift in Sources */,

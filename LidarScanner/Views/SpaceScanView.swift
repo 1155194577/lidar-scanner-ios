@@ -85,7 +85,6 @@ private struct SpaceScanLiveView: View {
     @ObservedObject var capture: SpaceScanCapture
     let build: () -> Void
     @State private var confirmsEarlyFinish = false
-    private let legendColumns = [GridItem(.adaptive(minimum: 90), alignment: .leading)]
 
     var body: some View {
         SpaceScanCamera(capture: capture)
@@ -100,13 +99,15 @@ private struct SpaceScanLiveView: View {
                         .pickerStyle(.segmented)
                     }
                     if capture.overlay == .surfaceTypes {
-                        LazyVGrid(columns: legendColumns) {
-                            ForEach(ScanSurfaceClass.allCases, id: \.self) { surface in
-                                legendItem(surface.title, color: Color(uiColor: surface.color))
-                            }
-                        }
+                        ScanSurfaceLegend()
                     } else {
-                        legendItem("Green: photographed", color: Color(uiColor: .systemGreen))
+                        Label {
+                            Text("Green: photographed")
+                        } icon: {
+                            Image(systemName: "circle.fill")
+                                .foregroundStyle(Color(uiColor: .systemGreen))
+                        }
+                        .font(.caption)
                     }
                     Text(hint)
                         .font(.footnote)
@@ -137,16 +138,6 @@ private struct SpaceScanLiveView: View {
             } message: {
                 Text("Photo Coverage estimates where photos have seen the room. For a better model, take overlapping photos from several angles.")
             }
-    }
-
-    private func legendItem(_ title: String, color: Color) -> some View {
-        Label {
-            Text(title)
-        } icon: {
-            Image(systemName: "circle.fill")
-                .foregroundStyle(color)
-        }
-        .font(.caption)
     }
 
     private var finish: SpaceScanModel.CaptureFinish {
