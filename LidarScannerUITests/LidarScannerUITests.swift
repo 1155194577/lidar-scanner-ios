@@ -520,10 +520,7 @@ final class LidarScannerUITests: XCTestCase {
     func testBadModelSideCanBeRetakenThenSuggestsWalkAroundScan() throws {
         try requirePrintStub()
         let app = launch(["-UITestFakePhotoCapture", "-UITestFakePitch", "5", "-printBaseURL", Self.stubHost + "/legacy-modelbad", "-printAPIToken", Self.stubToken])
-        app.buttons["photoPrintButton"].tap()
-        app.buttons["takePhotoAndPrintButton"].tap()
-        let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.buttons["Allow"]
-        if allow.waitForExistence(timeout: 3) { allow.tap() }
+        startPhotoPrint(in: app)
         openPrintResult(in: app, timeout: 30)
         let snap = app.buttons["snapModelSide"]
         XCTAssertTrue(snap.waitForExistence(timeout: 30))
@@ -999,7 +996,25 @@ final class LidarScannerUITests: XCTestCase {
     /// Waits for a print job in the banner to finish, then opens its Save / Share sheet.
     private func openPrintResult(in app: XCUIApplication, timeout: TimeInterval) {
         let result = app.buttons["printResultButton"].firstMatch
-        XCTAssertTrue(result.waitForExistence(timeout: timeout), "Print job did not finish")
+        let error = app.staticTexts["printError"].firstMatch
+        let ready = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            result.exists || error.exists
+        }, object: nil)
+        _ = XCTWaiter.wait(for: [ready], timeout: timeout)
+        guard result.exists else {
+            let stage = app.staticTexts["printStage"].firstMatch
+            let review = app.buttons["reviewPrintUpload"].firstMatch
+            if error.exists {
+                XCTFail("Print job failed: \(error.label)")
+            } else if review.exists {
+                XCTFail("Print job is waiting for upload confirmation")
+            } else if stage.exists {
+                XCTFail("Print job did not finish within \(Int(timeout)) s; last stage: \(stage.label)")
+            } else {
+                XCTFail("No print job was visible after \(Int(timeout)) s")
+            }
+            return
+        }
         result.tap()
     }
 
