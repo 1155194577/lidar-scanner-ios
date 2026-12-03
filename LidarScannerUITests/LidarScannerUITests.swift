@@ -156,6 +156,27 @@ final class LidarScannerUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Object Scan Unavailable"].waitForExistence(timeout: 5))
     }
 
+    func testObjectScanShowsSurfaceTypesBeforeCapture() throws {
+        let bundle = Bundle(for: Self.self)
+        let closed = try Data(contentsOf: XCTUnwrap(bundle.url(forResource: "ClosedBox", withExtension: "usdz")))
+        let app = XCUIApplication()
+        app.launchArguments = ["-UITestResetScans", "-UITestFakeObjectCapture", "-UITestFakeObjectSurfacePreview"]
+        app.launchEnvironment["UITestObjectModelFixture"] = closed.base64EncodedString()
+        app.launch()
+
+        app.buttons["objectScanButton"].tap()
+        app.buttons["guideSkipButton"].tap()
+        let preview = app.staticTexts["Live Surface Types"]
+        XCTAssertTrue(preview.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Table"].exists)
+        let result = app.staticTexts["gapCheckResult"]
+        XCTAssertFalse(result.exists)
+
+        app.buttons["continueToObjectCapture"].tap()
+        XCTAssertTrue(result.waitForExistence(timeout: 30))
+        XCTAssertFalse(preview.exists)
+    }
+
     func testObjectScanShowsMissingPartAndRescanFillsIt() throws {
         let bundle = Bundle(for: Self.self)
         let open = try Data(contentsOf: XCTUnwrap(bundle.url(forResource: "OpenBox", withExtension: "usdz")))

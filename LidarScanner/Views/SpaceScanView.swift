@@ -38,13 +38,6 @@ struct SpaceScanView: View {
                 dismiss()
             }
             .buttonStyle(.bordered)
-            if model.capture != nil {
-                Label("Green: photographed", systemImage: "circle.fill")
-                    .foregroundStyle(.green)
-                    .font(.footnote.weight(.semibold))
-                    .padding(8)
-                    .background(.black.opacity(0.75), in: Capsule())
-            }
             Spacer()
         }
         .padding()
@@ -56,7 +49,7 @@ struct SpaceScanView: View {
         case .ready:
             Image(systemName: "arkit").font(.system(size: 64))
             Text("Space Scan").font(.title2.bold())
-            Text("Move slowly around the room. Green surfaces have been seen in a photo. Sweep untinted areas from more angles.")
+            Text("Move slowly around the room. In Photo Coverage, green marks surfaces seen in a photo. Sweep untinted areas from more angles.")
                 .multilineTextAlignment(.center)
                 .foregroundStyle(.secondary)
             Button("Start Capture") { model.start(outputURL: store.newScanURL(kind: .space)) }
@@ -98,6 +91,24 @@ private struct SpaceScanLiveView: View {
             .ignoresSafeArea()
             .overlay(alignment: .bottom) {
                 VStack(spacing: 10) {
+                    if capture.supportsClassification {
+                        Picker("Scan Overlay", selection: Binding(get: { capture.overlay }, set: capture.setOverlay)) {
+                            Text(SpaceScanCapture.Overlay.surfaceTypes.rawValue).tag(SpaceScanCapture.Overlay.surfaceTypes)
+                            Text(SpaceScanCapture.Overlay.photoCoverage.rawValue).tag(SpaceScanCapture.Overlay.photoCoverage)
+                        }
+                        .pickerStyle(.segmented)
+                    }
+                    if capture.overlay == .surfaceTypes {
+                        ScanSurfaceLegend()
+                    } else {
+                        Label {
+                            Text("Green: photographed")
+                        } icon: {
+                            Image(systemName: "circle.fill")
+                                .foregroundStyle(Color(uiColor: .systemGreen))
+                        }
+                        .font(.caption)
+                    }
                     Text(hint)
                         .font(.footnote)
                         .multilineTextAlignment(.center)
@@ -125,7 +136,7 @@ private struct SpaceScanLiveView: View {
                 Button("Keep Scanning", role: .cancel) {}
                 Button("Build Anyway") { build() }
             } message: {
-                Text("Green is an estimate of where photos have seen the room. For a better model, take overlapping photos from several angles.")
+                Text("Photo Coverage estimates where photos have seen the room. For a better model, take overlapping photos from several angles.")
             }
     }
 
@@ -136,6 +147,7 @@ private struct SpaceScanLiveView: View {
     private var hint: String {
         if finish == .atLimit { return "Photo limit reached. Build this scan or scan more of the room separately." }
         if !capture.isTracking { return "Move slowly and aim at a well-lit surface to restore tracking." }
+        if capture.overlay == .surfaceTypes { return "Photos are taken as you move. Switch to Photo Coverage to see where more photos are needed." }
         return "Photos are taken as you move. Sweep untinted areas from different angles for better coverage."
     }
 }

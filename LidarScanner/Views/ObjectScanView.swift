@@ -1,3 +1,4 @@
+import ARKit
 import RealityKit
 import SwiftUI
 
@@ -7,10 +8,27 @@ struct ObjectScanView: View {
     @StateObject private var model = ObjectScanModel()
     @State private var previewURL: URL?
     @State private var showsGuide = false
+    @State private var hasContinuedToCapture = false
+
+    private var usesFakeSurfacePreview: Bool {
+        LaunchArguments.contains(LaunchArguments.fakeObjectCapture)
+            && LaunchArguments.contains(LaunchArguments.fakeObjectSurfacePreview)
+    }
+
+    private var showsSurfacePreview: Bool {
+        !hasContinuedToCapture && (usesFakeSurfacePreview
+            || (!LaunchArguments.contains(LaunchArguments.fakeObjectCapture) && ScanMeshOverlay.supportsClassification))
+    }
 
     var body: some View {
         ZStack {
-            if let session = model.session {
+            if showsSurfacePreview {
+                ObjectSurfacePreview(usesFakeCamera: usesFakeSurfacePreview) {
+                    hasContinuedToCapture = true
+                    startCapture()
+                }
+                .overlay(alignment: .top) { topBar }
+            } else if let session = model.session {
                 ObjectCaptureView(session: session)
                     .ignoresSafeArea()
                 VStack {
@@ -36,13 +54,19 @@ struct ObjectScanView: View {
                 .overlay(alignment: .top) { topBar }
             }
         }
-        .onAppear { model.start(outputURL: store.newScanURL(kind: .object)) }
+        .onAppear {
+            if !showsSurfacePreview { startCapture() }
+        }
         .onDisappear { model.cancel() }
         .onChange(of: model.phase) { _, phase in
             if case .done = phase { store.reload() }
         }
         .quickLookPreview($previewURL)
         .sheet(isPresented: $showsGuide) { ObjectScanGuideView() }
+    }
+
+    private func startCapture() {
+        model.start(outputURL: store.newScanURL(kind: .object))
     }
 
     private var topBar: some View {
@@ -92,7 +116,7 @@ struct ObjectScanView: View {
         case .failed(let message):
             Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 64)).foregroundStyle(.orange)
             Text(message).multilineTextAlignment(.center)
-            Button("Try Again") { model.start(outputURL: store.newScanURL(kind: .object)) }
+            Button("Try Again", action: startCapture)
                 .buttonStyle(.borderedProminent)
         }
     }
@@ -138,6 +162,115 @@ struct ObjectScanView: View {
         case .top: return "on the top"
         case .bottom: return "underneath"
         case .side: return "on the side"
+        }
+    }
+}
+
+private struct ObjectSurfacePreview: View {
+    let usesFakeCamera: Bool
+    let onContinue: () -> Void
+    @StateObject private var camera = ObjectSurfacePreviewSession()
+
+    var body: some View {
+        Group {
+            if usesFakeCamera {
+                Color.black
+            } else {
+                ObjectSurfacePreviewCamera(session: camera)
+            }
+        }
+        .ignoresSafeArea()
+        .overlay(alignment: .bottom) {
+            VStack(spacing: 10) {
+                Text("Live Surface Types").font(.headline)
+                if camera.failed {
+                    Text("The live surface preview is unavailable.")
+                        .font(.footnote)
+                } else {
+                    ScanSurfaceLegend()
+                    Text("Move slowly around the object to see how LiDAR labels the surfaces around it.")
+                        .font(.footnote)
+                        .multilineTextAlignment(.center)
+                }
+                Button("Continue to Object Capture") {
+                    camera.stop()
+                    onContinue()
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                .accessibilityIdentifier("continueToObjectCapture")
+            }
+            .padding(12)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
+            .padding()
+        }
+    }
+}
+
+private struct ObjectSurfacePreviewCamera: UIViewRepresentable {
+    let session: ObjectSurfacePreviewSession
+
+    func makeCoordinator() -> ObjectSurfacePreviewSession { session }
+
+    func makeUIView(context: Context) -> ARView {
+        let view = ARView(frame: .zero, cameraMode: .ar, automaticallyConfigureSession: false)
+        session.start(in: view)
+        return view
+    }
+
+    func updateUIView(_ view: ARView, context: Context) {}
+
+    static func dismantleUIView(_ view: ARView, coordinator: ObjectSurfacePreviewSession) {
+        coordinator.stop()
+    }
+}
+
+@MainActor
+private final class ObjectSurfacePreviewSession: NSObject, ObservableObject, ARSessionDelegate {
+    @Published private(set) var failed = false
+
+    private weak var view: ARView?
+    private var meshOverlay: ScanMeshOverlay?
+
+    func start(in view: ARView) {
+        self.view = view
+        meshOverlay = ScanMeshOverlay(view: view)
+        let configuration = ARWorldTrackingConfiguration()
+        configuration.sceneReconstruction = .meshWithClassification
+        view.session.delegateQueue = .main
+        view.session.delegate = self
+        view.session.run(configuration)
+    }
+
+    func stop() {
+        view?.session.delegate = nil
+        view?.session.pause()
+        meshOverlay?.clearRenderedMeshes()
+        meshOverlay = nil
+        view = nil
+    }
+
+    nonisolated func session(_ session: ARSession, didUpdate frame: ARFrame) {
+        MainActor.assumeIsolated { meshOverlay?.renderUpdates(at: frame.timestamp) }
+    }
+
+    nonisolated func session(_ session: ARSession, didAdd anchors: [ARAnchor]) {
+        MainActor.assumeIsolated { meshOverlay?.update(anchors: anchors) }
+    }
+
+    nonisolated func session(_ session: ARSession, didUpdate anchors: [ARAnchor]) {
+        MainActor.assumeIsolated { meshOverlay?.update(anchors: anchors) }
+    }
+
+    nonisolated func session(_ session: ARSession, didRemove anchors: [ARAnchor]) {
+        MainActor.assumeIsolated { meshOverlay?.remove(anchors: anchors) }
+    }
+
+    nonisolated func session(_ session: ARSession, didFailWithError error: Error) {
+        MainActor.assumeIsolated {
+            guard meshOverlay != nil else { return }
+            stop()
+            failed = true
         }
     }
 }
