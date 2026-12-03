@@ -11,7 +11,9 @@ Scans are saved as USDZ files under **My Scans**, where you can view them in 3D 
 
 To save an STL, open the share menu next to a room or object scan, choose **Export as STL**, and pick a location in Files. The STL uses millimeter coordinates and contains geometry only, without textures or printability repairs; a captured mesh may need cleanup before printing. A room or object scan's detail screen also offers **Export as PDF** (a two-page sheet with four views of the model) and **Export as Image** (a single PNG snapshot) through the share sheet. These exports run on the phone and keep the original USDZ.
 
-Delete a scan in **My Scans** by swiping its row left, choosing **Delete** in the row's menu, or tapping the delete button on the scan's detail screen; deleting a scan also removes its saved STL and G-code.
+For point clouds, open a scan's share menu in **My Scans**, select **Export Point Cloud**, and choose PLY (binary or ASCII), LAS, or E57. All formats use local coordinates in meters with Z up. New Space Scans export samples from the live LiDAR mesh, with ARKit surface colors where classified (not photographic colors). Other scans and older Space Scans export gray samples from the saved USDZ mesh vertices. PLY retains the ARKit class number; LAS stores those classes as user-defined values 64–70 (wall, floor, ceiling, table, seat, window, door).
+
+Delete a scan in **My Scans** by swiping its row left, choosing **Delete** in the row's menu, or tapping the delete button on the scan's detail screen; deleting a scan also removes its captured LiDAR points, saved STL, and G-code.
 
 **Requirements:** an iPhone or iPad Pro with LiDAR (iPhone 12 Pro or newer) on iOS 17 or later. Object Scan also needs an A14 chip or newer. The app opens on other devices and the simulator, but scanning shows an "unavailable" screen there.
 

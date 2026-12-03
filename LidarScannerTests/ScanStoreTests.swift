@@ -57,6 +57,21 @@ final class ScanStoreTests: XCTestCase {
         XCTAssertTrue(store.scans.isEmpty)
     }
 
+    func testCapturedPointsStayWithSpaceScanAndAreRemovedWhenDeleted() throws {
+        let store = ScanStore(directory: directory)
+        let source = store.newScanURL(kind: .space)
+        try Data().write(to: source)
+        let capture = PointCloudWriter.captureURL(for: source)
+        let points = [ScanPoint(position: [1, 2, 3], classification: 2)]
+        try PointCloudWriter.writeCapture(points, to: capture)
+
+        let reloaded = ScanStore(directory: directory)
+        XCTAssertEqual(reloaded.scans.map(\.url), [source])
+        XCTAssertEqual(try PointCloudWriter.readCapture(at: capture), points)
+        try reloaded.delete(XCTUnwrap(reloaded.scans.first))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: capture.path))
+    }
+
     func testDeleteRemovesPrintSidecarsSavedAfterScanWasLoaded() throws {
         let store = ScanStore(directory: directory)
         store.seedSamples()

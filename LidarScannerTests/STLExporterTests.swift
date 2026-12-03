@@ -3,6 +3,34 @@ import XCTest
 
 @MainActor
 final class STLExporterTests: XCTestCase {
+    func testPointCloudMeshFallbackPreservesMeterScaleAndWorldTransform() async throws {
+        let source = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "ExportSample", withExtension: "usdz"))
+        let file = try await PointCloudExporter.export(source, format: .plyASCII)
+        let text = try String(contentsOf: file.url, encoding: .utf8)
+        let end = try XCTUnwrap(text.range(of: "end_header\n"))
+        let rows = text[end.upperBound...].split(separator: "\n").map {
+            $0.split(separator: " ").prefix(3).compactMap { Float($0) }
+        }
+        XCTAssertFalse(rows.isEmpty)
+        XCTAssertTrue(rows.allSatisfy { $0.count == 3 })
+        XCTAssertTrue(rows.allSatisfy { $0.count == 3 && abs($0[1] + 0.3) < 0.0001 })
+        let x = rows.compactMap(\.first)
+        XCTAssertEqual(try XCTUnwrap(x.min()), -0.11, accuracy: 0.0001)
+        XCTAssertEqual(try XCTUnwrap(x.max()), 0.11, accuracy: 0.0001)
+    }
+
+    func testPointCloudPrefersSavedLiDARPointsOverUSDZ() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let source = directory.appendingPathComponent("Scan.usdz")
+        let point = ScanPoint(position: [1, 2, 3], color: [1, 2, 3], classification: 4)
+        try PointCloudWriter.writeCapture([point], to: PointCloudWriter.captureURL(for: source))
+        let file = try await PointCloudExporter.export(source, format: .plyASCII)
+        XCTAssertEqual(file.url.lastPathComponent, "Scan.ply")
+        XCTAssertTrue(try String(contentsOf: file.url, encoding: .utf8).hasSuffix("1.0 2.0 3.0 1 2 3 4\n"))
+    }
+
     func testExportPreservesScaleAndTransformsWithCorrectWinding() async throws {
         let source = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "ExportSample", withExtension: "usdz"))
         let original = try Data(contentsOf: source)

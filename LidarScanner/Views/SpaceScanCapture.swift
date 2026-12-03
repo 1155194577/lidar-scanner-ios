@@ -86,9 +86,21 @@ final class SpaceScanCapture: NSObject, ObservableObject, ARSessionDelegate {
         meshOverlay?.refresh()
     }
 
-    func finish() async {
+    func finish(pointCloudURL: URL) async {
+        let snapshots = meshOverlay?.pointCloudSnapshots(classifiesFaces: supportsClassification) ?? []
         stop()
         await photoObserver?.value
+        guard !Task.isCancelled, !snapshots.isEmpty else { return }
+        let writer = Task.detached(priority: .userInitiated) {
+            var points: [ScanPoint] = []
+            for snapshot in snapshots { try snapshot.appendPoints(to: &points) }
+            try PointCloudWriter.writeCapture(points, to: pointCloudURL)
+        }
+        await withTaskCancellationHandler {
+            _ = try? await writer.value
+        } onCancel: {
+            writer.cancel()
+        }
     }
 
     func cancel() -> Task<Void, Never>? {

@@ -140,6 +140,12 @@ final class ScanStore: ObservableObject {
 
     private func removeFiles(for scan: ScanFile) throws {
         let isStandalone = scan.kind.isStandalonePrint
+        if !isStandalone {
+            let capture = PointCloudWriter.captureURL(for: scan.url)
+            if fileManager.fileExists(atPath: capture.path) {
+                try fileManager.removeItem(at: capture)
+            }
+        }
         let stl = isStandalone ? scan.url : Self.sidecarURL(for: scan.url)
         if isStandalone || fileManager.fileExists(atPath: stl.path) {
             if !isStandalone {
