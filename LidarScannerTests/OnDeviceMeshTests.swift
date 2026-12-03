@@ -42,6 +42,21 @@ final class OnDeviceMeshTests: XCTestCase {
         XCTAssertEqual(stl[80..<84], Data([4, 0, 0, 0]))
     }
 
+    func testPreferredQuantizationFollowsDeviceMemory() {
+        // 8 GB-class devices (iPhone 15 Pro / A17 Pro) get full-precision fp16; smaller ones get int8.
+        XCTAssertEqual(OnDeviceModelStore.preferredQuantization(physicalMemory: 8 << 30), "fp16")
+        XCTAssertEqual(OnDeviceModelStore.preferredQuantization(physicalMemory: 7 << 30), "fp16")
+        XCTAssertEqual(OnDeviceModelStore.preferredQuantization(physicalMemory: 6 << 30), "int8")
+        XCTAssertEqual(OnDeviceModelStore.preferredQuantization(physicalMemory: 4 << 30), "int8")
+        XCTAssertEqual(OnDeviceModelStore.fallbackQuantization, "int8")
+    }
+
+    func testDownloadSizeMatchesQuantization() {
+        XCTAssertEqual(OnDeviceModelStore.downloadMB(for: "int8"), 411)
+        XCTAssertEqual(OnDeviceModelStore.downloadMB(for: "fp16"), 822)
+        XCTAssertEqual(OnDeviceModelStore.downloadMB, OnDeviceModelStore.downloadMB(for: OnDeviceModelStore.preferredQuantization))
+    }
+
     func testPrintJobDecodesWithoutOnDeviceFlag() throws {
         let job = PrintJob(id: "a", name: "Old", kind: "photo", baseURL: "https://print.invalid")
         var json = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(job)) as? [String: Any])
