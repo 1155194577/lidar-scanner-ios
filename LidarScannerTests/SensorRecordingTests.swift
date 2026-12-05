@@ -8,7 +8,7 @@ final class SensorRecordingTests: XCTestCase {
                                 pose: (0..<16).map(Float.init),
                                 intrinsics: CameraIntrinsics(fx: 1000, fy: 1000, cx: 480, cy: 360, width: 960, height: 720),
                                 imageOrientation: 6, trackingState: "normal", worldMapping: "extending",
-                                exposureDurationSeconds: 0.01, iso: 120,
+                                exposureDurationSeconds: 0.01, exposureOffset: 0.5,
                                 depthOffset: 24, depthBytes: 256, depthConfidenceBytes: 64,
                                 gps: SensorLocation(unixTime: 1_770_000_001, latitude: 22.3, longitude: 114.2,
                                                     horizontalAccuracy: 5, altitude: 10, verticalAccuracy: 3,

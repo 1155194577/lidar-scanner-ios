@@ -251,8 +251,8 @@ final class SensorRecordingSession: NSObject, ObservableObject, ARSessionDelegat
             imageOrientation: Self.exifOrientation,
             trackingState: Self.describe(frame.camera.trackingState),
             worldMapping: Self.describe(frame.worldMappingStatus),
-            exposureDurationSeconds: frame.camera.exposureDuration.seconds,
-            iso: frame.camera.exposureISO,
+            exposureDurationSeconds: frame.camera.exposureDuration,
+            exposureOffset: frame.camera.exposureOffset,
             depthOffset: depthRange.offset, depthBytes: depthRange.depthBytes, depthConfidenceBytes: depthRange.confidenceBytes,
             gps: locationRecorder.location.flatMap { SensorLocation(location: $0) })
         if let line = try? encoder.encode(sensorFrame) {
@@ -357,7 +357,7 @@ final class SensorRecordingSession: NSObject, ObservableObject, ARSessionDelegat
         }
     }
 
-    private static func describe(_ status: ARCamera.WorldMappingStatus) -> String {
+    private static func describe(_ status: ARFrame.WorldMappingStatus) -> String {
         switch status {
         case .notAvailable: return "notAvailable"
         case .limited: return "limited"

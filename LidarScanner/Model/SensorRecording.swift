@@ -21,7 +21,7 @@ struct SensorFrame: Codable, Equatable {
     var trackingState: String
     var worldMapping: String
     var exposureDurationSeconds: Double
-    var iso: Float
+    var exposureOffset: Float
     /// Byte range of this frame's depth in `depth.raw`; offset is where the float32 metres start.
     var depthOffset: Int
     var depthBytes: Int
@@ -129,8 +129,8 @@ enum RecordingZip {
         var coordinationError: NSError?
         var copyError: Error?
         coordinator.coordinate(readingItemAt: directory, options: .forUploading,
-                               writingItemAt: destination, options: [], error: &coordinationError) { zipped in
-            do { try FileManager.default.copyItem(at: zipped, to: destination) } catch { copyError = error }
+                               writingItemAt: destination, options: [], error: &coordinationError) { zipped, output in
+            do { try FileManager.default.copyItem(at: zipped, to: output) } catch { copyError = error }
         }
         if let coordinationError { throw coordinationError }
         if let copyError { throw copyError }
