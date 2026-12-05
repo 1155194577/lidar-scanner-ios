@@ -2,6 +2,7 @@ import CoreLocation
 import XCTest
 @testable import LidarScanner
 
+@MainActor
 final class SensorRecordingTests: XCTestCase {
     func testFrameMetadataRoundTrips() throws {
         let frame = SensorFrame(timestamp: 123.456, unixTime: 1_770_000_000, videoSeconds: 1.5,

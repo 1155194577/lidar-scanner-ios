@@ -41,6 +41,14 @@ struct SensorLocation: Codable, Equatable {
     var speed: Double
     var course: Double
 
+    /// "37.774900, -122.419400 ±5 m" for the recording screen.
+    var summary: String {
+        let accuracy = horizontalAccuracy >= 0 ? String(format: " ±%.0f m", horizontalAccuracy) : ""
+        return String(format: "%.6f, %.6f", latitude, longitude) + accuracy
+    }
+}
+
+extension SensorLocation {
     init(location: CLLocation) {
         unixTime = location.timestamp.timeIntervalSince1970
         latitude = location.coordinate.latitude
@@ -50,12 +58,6 @@ struct SensorLocation: Codable, Equatable {
         verticalAccuracy = location.verticalAccuracy
         speed = location.speed
         course = location.course
-    }
-
-    /// "37.774900, -122.419400 ±5 m" for the recording screen.
-    var summary: String {
-        let accuracy = horizontalAccuracy >= 0 ? String(format: " ±%.0f m", horizontalAccuracy) : ""
-        return String(format: "%.6f, %.6f", latitude, longitude) + accuracy
     }
 }
 
