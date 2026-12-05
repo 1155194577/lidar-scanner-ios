@@ -76,9 +76,9 @@ enum MetalMarchingCubes {
         }
         guard counted else { return nil }
 
-        let triangleTotal = Int(totalBuffer.uint32Value)
+        let triangleTotal = Int(totalBuffer.contents().assumingMemoryBound(to: UInt32.self).pointee)
         guard triangleTotal > 0 else { return MarchingCubes.Mesh() }
-        guard let verticesBuffer = device.makeBuffer(length: triangleTotal * 3 * MemoryLayout<Float>.stride),
+        guard let verticesBuffer = device.makeBuffer(length: triangleTotal * 9 * MemoryLayout<Float>.stride),
               let indicesBuffer = device.makeBuffer(length: triangleTotal * 3 * MemoryLayout<UInt32>.stride) else { return nil }
 
         let filled = run(fillPipeline) { encoder in
@@ -96,10 +96,10 @@ enum MetalMarchingCubes {
         }
         guard filled else { return nil }
 
-        let floats = UnsafeBufferPointer(start: verticesBuffer.contents().assumingMemoryBound(to: Float.self),
-                                         count: triangleTotal * 3)
-        let indices = UnsafeBufferPointer(start: indicesBuffer.contents().assumingMemoryBound(to: UInt32.self),
-                                          count: triangleTotal * 3)
+        let floats = UnsafeBufferPointer<Float>(start: verticesBuffer.contents().assumingMemoryBound(to: Float.self),
+                                                count: triangleTotal * 9)
+        let indices = UnsafeBufferPointer<UInt32>(start: indicesBuffer.contents().assumingMemoryBound(to: UInt32.self),
+                                                  count: triangleTotal * 3)
         var positions = [SIMD3<Float>]()
         positions.reserveCapacity(triangleTotal * 3)
         for vertex in 0..<(triangleTotal * 3) {
