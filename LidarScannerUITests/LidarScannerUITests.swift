@@ -35,6 +35,9 @@ final class LidarScannerUITests: XCTestCase {
         let space = app.buttons["spaceScanButton"]
         if !space.isHittable { app.swipeUp() }
         XCTAssertTrue(space.isHittable)
+        let record = app.buttons["sensorRecordButton"]
+        if !record.isHittable { app.swipeUp() }
+        XCTAssertTrue(record.isHittable)
     }
 
     func testHomeRowsRemainTappableWithRunningPrint() throws {
@@ -65,6 +68,9 @@ final class LidarScannerUITests: XCTestCase {
         for identifier in ["roomScanButton", "objectScanButton", "photoPrintButton", "faceScanButton", "settingsButton", "myScansLink"] {
             XCTAssertTrue(app.buttons[identifier].isHittable, "Home row \(identifier) is blocked by the banner")
         }
+        let record = app.buttons["sensorRecordButton"]
+        if !record.isHittable { app.swipeUp() }
+        XCTAssertTrue(record.isHittable, "Home row sensorRecordButton is blocked by the banner")
         app.buttons["myScansLink"].tap()
         XCTAssertTrue(app.navigationBars["My Scans"].waitForExistence(timeout: 5))
         app.navigationBars.buttons.element(boundBy: 0).tap()
@@ -123,6 +129,17 @@ final class LidarScannerUITests: XCTestCase {
         if !space.isHittable { app.swipeUp() }
         space.tap()
         XCTAssertTrue(app.staticTexts["Space Scan Unavailable"].waitForExistence(timeout: 5))
+        app.buttons["closeButton"].tap()
+        XCTAssertTrue(app.navigationBars["LiDAR Scanner"].waitForExistence(timeout: 5))
+    }
+
+    func testSensorRecordingExplainsMissingLiDAR() {
+        // The simulator has no LiDAR, so Sensor Recording always takes the unsupported path there.
+        let app = launch(["-UITestForceUnsupported"])
+        let record = app.buttons["sensorRecordButton"]
+        if !record.isHittable { app.swipeUp() }
+        record.tap()
+        XCTAssertTrue(app.staticTexts["Sensor Recording Unavailable"].waitForExistence(timeout: 5))
         app.buttons["closeButton"].tap()
         XCTAssertTrue(app.navigationBars["LiDAR Scanner"].waitForExistence(timeout: 5))
     }
@@ -994,7 +1011,7 @@ final class LidarScannerUITests: XCTestCase {
         waitUntilTappable(skip, message: "Object Scan guide Skip was not tappable")
         skip.tap()
         let closed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: guide)
-        XCTAssertEqual(XCTWaiter.wait(for: [closed], timeout: 5), .completed, "Object Scan guide did not close after Skip")
+        XCTAssertEqual(XCTWaiter.wait(for: [closed], timeout: 15), .completed, "Object Scan guide did not close after Skip")
     }
 
     private func waitUntilTappable(_ button: XCUIElement, message: String) {

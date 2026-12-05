@@ -7,6 +7,7 @@ enum ScanKind: String, CaseIterable {
     case face = "Face Print"
     case sketch = "Sketch"
     case space = "Space"
+    case record = "Recording"
 
     var systemImage: String {
         switch self {
@@ -16,6 +17,7 @@ enum ScanKind: String, CaseIterable {
         case .face: return "face.smiling"
         case .sketch: return "pencil.and.outline"
         case .space: return "arkit"
+        case .record: return "video"
         }
     }
 
@@ -74,7 +76,9 @@ final class ScanStore: ObservableObject {
                 Self.scanFile(at: $0, kind: kind, printedSTLURL: $0)
             }
         }
-        scans = (meshes + prints).sorted { $0.createdAt > $1.createdAt }
+        let recordings = urls.filter { $0.pathExtension.lowercased() == "zip" && Self.kind(forFileName: $0.lastPathComponent) == .record }
+            .map { Self.scanFile(at: $0, kind: .record, printedSTLURL: nil) }
+        scans = (meshes + prints + recordings).sorted { $0.createdAt > $1.createdAt }
     }
 
     func scans(of kind: ScanKind) -> [ScanFile] {
@@ -184,6 +188,7 @@ final class ScanStore: ObservableObject {
     nonisolated static func kind(forFileName name: String) -> ScanKind {
         if name.hasPrefix(ScanKind.room.rawValue + " ") { return .room }
         if name.hasPrefix(ScanKind.space.rawValue + " ") { return .space }
+        if name.hasPrefix(ScanKind.record.rawValue + " ") { return .record }
         return .object
     }
 

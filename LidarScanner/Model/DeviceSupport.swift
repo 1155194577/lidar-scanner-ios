@@ -35,6 +35,14 @@ enum DeviceSupport {
                 && ARWorldTrackingConfiguration.supportsFrameSemantics(.sceneDepth))
     }
 
+    /// Sensor Recording streams camera, LiDAR depth and camera pose per frame.
+    @MainActor
+    static var sensorRecording: Bool {
+        LaunchArguments.contains(LaunchArguments.fakeSensorRecording)
+            || (!LaunchArguments.contains(LaunchArguments.forceUnsupported)
+                && ARWorldTrackingConfiguration.supportsFrameSemantics(.sceneDepth))
+    }
+
     /// Face Scan reads depth from the front TrueDepth (Face ID) camera.
     @MainActor
     static var faceScan: Bool {
