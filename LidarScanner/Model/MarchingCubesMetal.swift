@@ -67,20 +67,21 @@ enum MetalMarchingCubes {
             return commandBuffer.status == .completed
         }
 
-        guard run(countPipeline) { encoder in
+        let counted = run(countPipeline) { encoder in
             encoder.setBuffer(valuesBuffer, offset: 0, index: 0)
             encoder.setBuffer(countsBuffer, offset: 0, index: 1)
             encoder.setBuffer(totalBuffer, offset: 0, index: 2)
             encoder.setBytes(&n32, length: MemoryLayout<UInt32>.size, index: 3)
             encoder.setBytes(&iso, length: MemoryLayout<Float>.size, index: 4)
-        } else { return nil }
+        }
+        guard counted else { return nil }
 
         let triangleTotal = Int(totalBuffer.uint32Value)
         guard triangleTotal > 0 else { return MarchingCubes.Mesh() }
         guard let verticesBuffer = device.makeBuffer(length: triangleTotal * 3 * MemoryLayout<Float>.stride),
               let indicesBuffer = device.makeBuffer(length: triangleTotal * 3 * MemoryLayout<UInt32>.stride) else { return nil }
 
-        guard run(fillPipeline) { encoder in
+        let filled = run(fillPipeline) { encoder in
             encoder.setBuffer(valuesBuffer, offset: 0, index: 0)
             encoder.setBuffer(triangleTableBuffer, offset: 0, index: 1)
             encoder.setBuffer(countsBuffer, offset: 0, index: 2)
@@ -92,7 +93,8 @@ enum MetalMarchingCubes {
             encoder.setBytes(&iso, length: MemoryLayout<Float>.size, index: 8)
             encoder.setBytes(&lowerValue, length: MemoryLayout<Float>.size, index: 9)
             encoder.setBytes(&step, length: MemoryLayout<Float>.size, index: 10)
-        } else { return nil }
+        }
+        guard filled else { return nil }
 
         let floats = UnsafeBufferPointer(start: verticesBuffer.contents().assumingMemoryBound(to: Float.self),
                                          count: triangleTotal * 3)
