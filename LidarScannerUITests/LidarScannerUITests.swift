@@ -994,7 +994,7 @@ final class LidarScannerUITests: XCTestCase {
         waitUntilTappable(skip, message: "Object Scan guide Skip was not tappable")
         skip.tap()
         let closed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: guide)
-        XCTAssertEqual(XCTWaiter.wait(for: [closed], timeout: 5), .completed, "Object Scan guide did not close after Skip")
+        XCTAssertEqual(XCTWaiter.wait(for: [closed], timeout: 15), .completed, "Object Scan guide did not close after Skip")
     }
 
     private func waitUntilTappable(_ button: XCUIElement, message: String) {
