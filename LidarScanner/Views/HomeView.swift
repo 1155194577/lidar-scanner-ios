@@ -39,12 +39,6 @@ struct HomeView: View {
                         subtitle: "Your face from the front TrueDepth camera, made into a printable bust STL.",
                         identifier: "faceScanButton", compact: compact
                     ) { activeMode = .face }
-                    ModeRow(
-                        systemImage: ScanKind.record.systemImage,
-                        title: "Sensor Recording",
-                        subtitle: "Record video with per-frame timestamps, GPS, camera pose and LiDAR depth, saved as one bundle.",
-                        identifier: "sensorRecordButton", compact: compact
-                    ) { activeMode = .record }
                 } header: {
                     Text("New Scan")
                 } footer: {
@@ -81,6 +75,12 @@ struct HomeView: View {
                         subtitle: "Photograph a drawing on paper and the ink becomes a printable 3D model. No LiDAR needed.",
                         identifier: "sketchButton", compact: compact
                     ) { activeMode = .sketch }
+                    ModeRow(
+                        systemImage: ScanKind.record.systemImage,
+                        title: "Sensor Recording",
+                        subtitle: "Record video with per-frame timestamps, GPS, camera pose and LiDAR depth, saved as one bundle.",
+                        identifier: "sensorRecordButton", compact: compact
+                    ) { activeMode = .record }
                 }
             }
             .navigationTitle("LiDAR Scanner")
