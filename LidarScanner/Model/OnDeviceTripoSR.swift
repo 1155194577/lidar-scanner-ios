@@ -185,21 +185,21 @@ final class OnDeviceModelStore: ObservableObject {
 
     /// Full-precision fp16 keeps the geometry sharp and runs natively on the Neural Engine;
     /// devices with at least 8 GB of RAM use it, everyone else stays on the smaller int8 build.
-    static var preferredQuantization: String {
+    nonisolated static var preferredQuantization: String {
         preferredQuantization(physicalMemory: ProcessInfo.processInfo.physicalMemory)
     }
 
-    static func preferredQuantization(physicalMemory: UInt64) -> String {
+    nonisolated static func preferredQuantization(physicalMemory: UInt64) -> String {
         physicalMemory >= 7 << 30 ? "fp16" : fallbackQuantization
     }
 
     /// Approximate combined download size of both release assets, for the progress bar.
-    static func downloadMB(for quantization: String) -> Int {
+    nonisolated static func downloadMB(for quantization: String) -> Int {
         quantization == "fp16" ? 822 : 411
     }
 
     /// Download size for the quantization this device prefers.
-    static var downloadMB: Int { downloadMB(for: preferredQuantization) }
+    nonisolated static var downloadMB: Int { downloadMB(for: preferredQuantization) }
 
     /// Release asset suffix -> path inside the .mlpackage.
     private static let parts = [("Manifest.json", "Manifest.json"),
