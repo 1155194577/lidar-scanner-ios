@@ -14,6 +14,9 @@ enum LaunchArguments {
     static let fakeObjectSurfacePreview = "-UITestFakeObjectSurfacePreview"
     /// Sketch to 3D loads the base64 PNG in `UITestSketchFixture` as the chosen drawing.
     static let sketchFixture = "-UITestSketchFixture"
+    /// Sensor Recording is offered even where the simulator has no LiDAR; the recording screen
+    /// itself still needs real sensors, so tests only exercise the row and the unsupported screen.
+    static let fakeSensorRecording = "-UITestFakeSensorRecord"
     /// Pass as `-UITestFakePitch <degrees>`; launch arguments in this form land in UserDefaults.
     static let fakePitchKey = "UITestFakePitch"
 

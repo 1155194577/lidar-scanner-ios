@@ -39,6 +39,12 @@ struct HomeView: View {
                         subtitle: "Your face from the front TrueDepth camera, made into a printable bust STL.",
                         identifier: "faceScanButton", compact: compact
                     ) { activeMode = .face }
+                    ModeRow(
+                        systemImage: ScanKind.record.systemImage,
+                        title: "Sensor Recording",
+                        subtitle: "Record video with per-frame timestamps, GPS, camera pose and LiDAR depth, saved as one bundle.",
+                        identifier: "sensorRecordButton", compact: compact
+                    ) { activeMode = .record }
                 } header: {
                     Text("New Scan")
                 } footer: {
@@ -126,6 +132,13 @@ private struct ScanModeView: View {
             }
         case .sketch:
             SketchView()
+        case .record:
+            if DeviceSupport.sensorRecording {
+                SensorRecordView()
+            } else {
+                UnsupportedView(feature: "Sensor Recording",
+                                requirement: "an iPhone or iPad with a LiDAR sensor")
+            }
         case .space:
             if DeviceSupport.spaceScan {
                 SpaceScanView()
