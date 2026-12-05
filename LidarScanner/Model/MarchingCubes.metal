@@ -85,10 +85,10 @@ kernel void marchingCubesFill(device const float *values [[buffer(0)]],
         float fraction = va == vb ? 0.5f : (isovalue - va) / (vb - va);
         float3 point = float3(pa) + (float3(pb) - float3(pa)) * fraction;
         float3 position = lower + point * step;
-        uint vertex = vertexBase + t;
-        vertices[vertex * 3 + 0] = position.x;
-        vertices[vertex * 3 + 1] = position.y;
-        vertices[vertex * 3 + 2] = position.z;
-        indices[base * 3 + t] = vertex;
+        uint vertexID = vertexBase + t;
+        vertices[vertexID * 3 + 0] = position.x;
+        vertices[vertexID * 3 + 1] = position.y;
+        vertices[vertexID * 3 + 2] = position.z;
+        indices[base * 3 + t] = vertexID;
     }
 }
