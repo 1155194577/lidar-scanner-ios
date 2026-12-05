@@ -139,13 +139,16 @@ final class SensorRecordingSession: NSObject, ObservableObject, ARSessionDelegat
     private var input: AVAssetWriterInput?
     private var adaptor: AVAssetWriterInputPixelBufferAdaptor?
     private var videoSize = (width: 0, height: 0)
-    private var metadataFile: FileHandle?
-    private var depthWriter: DepthRecordingWriter?
+    private var depthSize = (width: 0, height: 0)
+    /// Depth and metadata file handles, only touched from `ioQueue`.
+    private let bundleWriter = BundleWriter()
+    /// Disk writes for depth + metadata run here so the main actor only copies buffers.
+    private let ioQueue = DispatchQueue(label: "com.lidarscanner.recording-io", qos: .utility)
+    private var writeFailures = 0
     private var startTime: Double = 0
     private var startUnixTime = 0.0
     private var firstLocation: SensorLocation?
     private var publishedFrames = -30
-    private let encoder = JSONEncoder()
 
     init(outputDirectory: URL) {
         self.outputDirectory = outputDirectory
@@ -163,7 +166,7 @@ final class SensorRecordingSession: NSObject, ObservableObject, ARSessionDelegat
         self.directory = directory
         locationRecorder.start(logTo: directory.appendingPathComponent("gps.jsonl"))
         FileManager.default.createFile(atPath: directory.appendingPathComponent("metadata.jsonl").path, contents: nil)
-        metadataFile = try? FileHandle(forWritingTo: directory.appendingPathComponent("metadata.jsonl"))
+        bundleWriter.metadataFile = try? FileHandle(forWritingTo: directory.appendingPathComponent("metadata.jsonl"))
     }
 
     func startRecording() {
@@ -189,17 +192,21 @@ final class SensorRecordingSession: NSObject, ObservableObject, ARSessionDelegat
         locationRecorder.stop()
         input?.markAsFinished()
         let writer = self.writer
-        let depthWriter = self.depthWriter
-        let metadataFile = self.metadataFile
+        let bundleWriter = self.bundleWriter
+        let ioQueue = self.ioQueue
         Task { [weak self] in
             if let writer {
                 await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
                     writer.finishWriting { continuation.resume() }
                 }
             }
-            try? depthWriter?.finalize()
-            try? metadataFile?.close()
-            self?.finish(directory: directory, writer: writer)
+            // The serial queue drains any pending per-frame writes before finalizing.
+            ioQueue.async {
+                bundleWriter.finalize { self?.noteWriteFailure() }
+                Task { @MainActor [weak self] in
+                    self?.finish(directory: directory, writer: writer)
+                }
+            }
         }
     }
 
@@ -227,16 +234,14 @@ final class SensorRecordingSession: NSObject, ObservableObject, ARSessionDelegat
         }
         if !appended { droppedFrames += 1 }
 
-        var depthRange = (offset: 0, depthBytes: 0, confidenceBytes: 0)
+        // Copy the depth out on the main actor (the pixel buffer is recycled by ARKit);
+        // the file writes happen on `ioQueue` below.
+        var depthCopy: ([Float32], [UInt8]?)?
         if let sceneDepth = frame.sceneDepth, let depth = Self.values(Float32.self, of: sceneDepth.depthMap) {
-            if depthWriter == nil, !setUpDepthWriter(width: CVPixelBufferGetWidth(sceneDepth.depthMap),
-                                                     height: CVPixelBufferGetHeight(sceneDepth.depthMap)) {
-                fail("Couldn't write the depth file. Free up storage and try again.")
-                return
+            depthCopy = (depth, sceneDepth.confidenceMap.flatMap { Self.values(UInt8.self, of: $0) })
+            if depthSize.width == 0 {
+                depthSize = (CVPixelBufferGetWidth(sceneDepth.depthMap), CVPixelBufferGetHeight(sceneDepth.depthMap))
             }
-            depthRange = (try? depthWriter?.append(depth: depth,
-                                                   confidence: sceneDepth.confidenceMap.flatMap { Self.values(UInt8.self, of: $0) }))
-                ?? (0, 0, 0)
         }
 
         let k = frame.camera.intrinsics
@@ -253,17 +258,24 @@ final class SensorRecordingSession: NSObject, ObservableObject, ARSessionDelegat
             worldMapping: Self.describe(frame.worldMappingStatus),
             exposureDurationSeconds: frame.camera.exposureDuration,
             exposureOffset: frame.camera.exposureOffset,
-            depthOffset: depthRange.offset, depthBytes: depthRange.depthBytes, depthConfidenceBytes: depthRange.confidenceBytes,
+            depthOffset: 0, depthBytes: 0, depthConfidenceBytes: 0,
             gps: locationRecorder.location.flatMap { SensorLocation(location: $0) })
-        if let line = try? encoder.encode(sensorFrame) {
-            try? metadataFile?.write(contentsOf: line + Data("\n".utf8))
-        }
         if firstLocation == nil { firstLocation = sensorFrame.gps }
 
         frameCount += 1
         if frameCount - publishedFrames >= 30 {
             publishedFrames = frameCount
             elapsed = videoSeconds
+        }
+
+        // The depth range is filled in on `ioQueue`, in frame order, right before the
+        // metadata line is written, so offsets stay contiguous without blocking the UI.
+        guard let directory else { return }
+        let bundleWriter = self.bundleWriter
+        let width = depthSize.width, height = depthSize.height
+        ioQueue.async { [weak self] in
+            bundleWriter.write(sensorFrame, depth: depthCopy, directory: directory,
+                               width: width, height: height) { self?.noteWriteFailure() }
         }
     }
 
@@ -290,10 +302,51 @@ final class SensorRecordingSession: NSObject, ObservableObject, ARSessionDelegat
         return writer.status == .writing
     }
 
-    private func setUpDepthWriter(width: Int, height: Int) -> Bool {
-        guard let directory else { return false }
-        depthWriter = try? DepthRecordingWriter(url: directory.appendingPathComponent("depth.raw"), width: width, height: height)
-        return depthWriter != nil
+    /// Owns the depth + metadata file handles; only touched from `ioQueue`.
+    private final class BundleWriter {
+        var depthWriter: DepthRecordingWriter?
+        var metadataFile: FileHandle?
+        var depthFailed = false
+
+        func write(_ sensorFrame: SensorFrame, depth: ([Float32], [UInt8]?)?, directory: URL,
+                   width: Int, height: Int, onFailure: @escaping () -> Void) {
+            var frame = sensorFrame
+            if let (depthValues, confidence) = depth {
+                if depthWriter == nil, !depthFailed {
+                    depthWriter = try? DepthRecordingWriter(url: directory.appendingPathComponent("depth.raw"),
+                                                            width: width, height: height)
+                    if depthWriter == nil {
+                        depthFailed = true
+                        onFailure()
+                    }
+                }
+                if let depthWriter, !depthFailed {
+                    do {
+                        let range = try depthWriter.append(depth: depthValues, confidence: confidence)
+                        frame.depthOffset = range.offset
+                        frame.depthBytes = range.depthBytes
+                        frame.depthConfidenceBytes = range.confidenceBytes
+                    } catch {
+                        depthFailed = true
+                        onFailure()
+                    }
+                }
+            }
+            if let line = try? JSONEncoder().encode(frame) {
+                do { try metadataFile?.write(contentsOf: line + Data("\n".utf8)) } catch { onFailure() }
+            } else {
+                onFailure()
+            }
+        }
+
+        func finalize(onFailure: @escaping () -> Void) {
+            do { try depthWriter?.finalize() } catch { onFailure() }
+            do { try metadataFile?.close() } catch { onFailure() }
+        }
+    }
+
+    nonisolated private func noteWriteFailure() {
+        Task { @MainActor [weak self] in self?.writeFailures += 1 }
     }
 
     private func finish(directory: URL, writer: AVAssetWriter?) {
@@ -301,13 +354,13 @@ final class SensorRecordingSession: NSObject, ObservableObject, ARSessionDelegat
             startedUnixTime: startUnixTime, endedUnixTime: Date().timeIntervalSince1970,
             frameCount: frameCount, droppedFrames: droppedFrames,
             videoCodec: "hevc", videoWidth: videoSize.width, videoHeight: videoSize.height,
-            videoOrientationDegrees: 90, depthWidth: depthWriter?.width ?? 0, depthHeight: depthWriter?.height ?? 0,
+            videoOrientationDegrees: 90, depthWidth: depthSize.width, depthHeight: depthSize.height,
             depthFormat: DepthRecordingWriter.magic + " float32 metres row-major + confidence bytes",
             deviceModel: Self.deviceModel,
             systemVersion: UIDevice.current.systemVersion,
             appVersion: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "",
             startLocation: firstLocation, endLocation: locationRecorder.location.flatMap { SensorLocation(location: $0) })
-        if let data = try? encoder.encode(summary) {
+        if let data = try? JSONEncoder().encode(summary) {
             try? data.write(to: directory.appendingPathComponent("summary.json"))
         }
         let name = Self.dateFormatter.string(from: Date())
@@ -315,7 +368,11 @@ final class SensorRecordingSession: NSObject, ObservableObject, ARSessionDelegat
         do {
             try RecordingZip.zip(directory: directory, to: destination)
             try? FileManager.default.removeItem(at: directory)
-            savedURL = destination
+            if writeFailures > 0 {
+                failure = "The bundle was saved to My Scans, but \(writeFailures) frames lost depth or metadata to disk errors."
+            } else {
+                savedURL = destination
+            }
         } catch {
             failure = "Couldn't bundle the recording: \(error.localizedDescription)"
         }
