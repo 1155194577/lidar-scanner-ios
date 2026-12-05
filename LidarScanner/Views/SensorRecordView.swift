@@ -101,6 +101,8 @@ struct SensorRecordView: View {
 private struct SensorRecordingCamera: UIViewRepresentable {
     let capture: SensorRecordingSession
 
+    func makeCoordinator() -> SensorRecordingSession { capture }
+
     func makeUIView(context: Context) -> ARView {
         let view = ARView(frame: .zero, cameraMode: .ar, automaticallyConfigureSession: false)
         capture.start(in: view)
@@ -148,8 +150,8 @@ final class SensorRecordingSession: NSObject, ObservableObject, ARSessionDelegat
     init(outputDirectory: URL) {
         self.outputDirectory = outputDirectory
         super.init()
-        locationRecorder.$location.sink { [weak self] self?.location = $0 }.store(in: &cancellables)
-        locationRecorder.$isDenied.sink { [weak self] self?.locationDenied = $0 }.store(in: &cancellables)
+        locationRecorder.$location.sink { [weak self] location in self?.location = location }.store(in: &cancellables)
+        locationRecorder.$isDenied.sink { [weak self] denied in self?.locationDenied = denied }.store(in: &cancellables)
     }
 
     func start(in arView: ARView) {
@@ -249,7 +251,7 @@ final class SensorRecordingSession: NSObject, ObservableObject, ARSessionDelegat
             imageOrientation: Self.exifOrientation,
             trackingState: Self.describe(frame.camera.trackingState),
             worldMapping: Self.describe(frame.worldMappingStatus),
-            exposureDurationSeconds: frame.camera.exposureDuration.seconds * 1000,
+            exposureDurationSeconds: frame.camera.exposureDuration.seconds,
             iso: frame.camera.exposureISO,
             depthOffset: depthRange.offset, depthBytes: depthRange.depthBytes, depthConfidenceBytes: depthRange.confidenceBytes,
             gps: locationRecorder.location.flatMap { SensorLocation(location: $0) })
