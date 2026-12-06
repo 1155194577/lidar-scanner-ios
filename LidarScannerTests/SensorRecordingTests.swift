@@ -30,6 +30,13 @@ final class SensorRecordingTests: XCTestCase {
         XCTAssertEqual(segments.segmentForFrame(isRelocalizing: false), 3)
     }
 
+    func testFrameWallClockTimeExcludesDelegateDeliveryDelay() {
+        let unixTime = RecordingFrameClock.unixTime(capturedAt: 10.100, sampledAt: 10.180, unixTime: 100.180)
+        XCTAssertEqual(unixTime, 100.100, accuracy: 0.000_001)
+        // The frame belongs to the earlier of fixes at 100.080 and 100.200.
+        XCTAssertLessThan(unixTime, 100.140)
+    }
+
     func testFrameEXIFUsesPhysicalOrientationWithInterfaceFallback() {
         XCTAssertEqual(SensorRecordingSession.exifOrientation(device: .landscapeLeft, interface: .portrait), 1)
         XCTAssertEqual(SensorRecordingSession.exifOrientation(device: .landscapeRight, interface: .portrait), 3)

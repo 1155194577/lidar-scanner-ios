@@ -150,7 +150,6 @@ final class SensorRecordingSession: NSObject, ObservableObject, ARSessionDelegat
     private var droppedCaptureFrames = 0
     private var startTime: Double?
     private var startUnixTime = 0.0
-    private var firstFrameUnixTime = 0.0
     private var publishedFrames = -30
     private var sessionInterrupted = false
     private var poseSegments = RecordingPoseSegments()
@@ -328,11 +327,12 @@ final class SensorRecordingSession: NSObject, ObservableObject, ARSessionDelegat
             droppedCaptureFrames += 1
             return
         }
+        let sampledUnixTime = Date().timeIntervalSince1970
+        let captureUnixTime = RecordingFrameClock.unixTime(capturedAt: frame.timestamp,
+                                                           sampledAt: ProcessInfo.processInfo.systemUptime,
+                                                           unixTime: sampledUnixTime)
         do {
-            if writer == nil {
-                firstFrameUnixTime = Date().timeIntervalSince1970
-                try setUpVideoWriter(frame)
-            }
+            if writer == nil { try setUpVideoWriter(frame) }
         } catch {
             frameSlots.signal()
             fail("Couldn't start the video writer: \(error.localizedDescription)")
@@ -368,7 +368,7 @@ final class SensorRecordingSession: NSObject, ObservableObject, ARSessionDelegat
         let resolution = frame.camera.imageResolution
         let sensorFrame = SensorFrame(
             timestamp: frame.timestamp,
-            unixTime: firstFrameUnixTime + (frame.timestamp - startTime),
+            unixTime: captureUnixTime,
             videoSeconds: videoSeconds,
             pose: frame.camera.transform.columnMajor,
             intrinsics: CameraIntrinsics(fx: Double(k[0][0]), fy: Double(k[1][1]), cx: Double(k[2][0]), cy: Double(k[2][1]),

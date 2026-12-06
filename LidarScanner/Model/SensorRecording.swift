@@ -50,6 +50,13 @@ struct RecordingPoseSegments {
     }
 }
 
+enum RecordingFrameClock {
+    static func unixTime(capturedAt frameUptime: TimeInterval, sampledAt uptime: TimeInterval,
+                         unixTime: TimeInterval) -> TimeInterval {
+        unixTime - (uptime - frameUptime)
+    }
+}
+
 /// One GPS fix, written as a line of `gps.jsonl` and embedded into nearby frames.
 struct SensorLocation: Codable, Equatable {
     var unixTime: Double
