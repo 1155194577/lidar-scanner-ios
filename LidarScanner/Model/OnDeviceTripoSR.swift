@@ -205,14 +205,13 @@ final class OnDeviceModelStore: ObservableObject {
     nonisolated static var downloadMB: Int { downloadMB(for: preferredQuantization) }
 
     /// Release asset suffix -> path inside the .mlpackage.
-    private static let parts = [("Manifest.json", "Manifest.json"),
-                                ("model.mlmodel", "Data/com.apple.CoreML/model.mlmodel"),
-                                ("weight.bin", "Data/com.apple.CoreML/weights/weight.bin")]
+    private static let parts = [("Manifest.json", "Manifest.json", "manifest"),
+                                ("model.mlmodel", "Data/com.apple.CoreML/model.mlmodel", "model"),
+                                ("weight.bin", "Data/com.apple.CoreML/weights/weight.bin", "weights")]
     @Published private(set) var state: State = OnDeviceModelStore.isInstalled ? .ready : .missing
     private var task: Task<Void, Never>?
-    private var progress: [Int: (written: Int64, expected: Int64)] = [:]
+    private var progress: [Int: (token: UUID, written: Int64, expected: Int64)] = [:]
     private var activeDownloadMB = 0
-    private var downloadAttempt = 0
 
     nonisolated static var directory: URL {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -243,7 +242,7 @@ final class OnDeviceModelStore: ObservableObject {
                     try await install(quantization: Self.fallbackQuantization)
                 }
                 state = .ready
-            } catch where error is CancellationError || (error as? URLError)?.code == .cancelled {
+            } catch where Task.isCancelled || error is CancellationError || (error as? URLError)?.code == .cancelled {
                 state = Self.isInstalled ? .ready : .missing
             } catch {
                 state = .failed(error.localizedDescription)
@@ -267,37 +266,29 @@ final class OnDeviceModelStore: ObservableObject {
     }
 
     private func install(quantization: String) async throws {
-        downloadAttempt += 1
-        let attempt = downloadAttempt
         progress = [:]
         activeDownloadMB = Self.downloadMB(for: quantization)
         state = .downloading(0)
+        let failFastOn404 = quantization != Self.fallbackQuantization
         let staging = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         defer { try? FileManager.default.removeItem(at: staging) }
         let session = URLSession(configuration: .default)
         defer { session.invalidateAndCancel() }
-        var downloads: [(asset: URL, target: URL)] = []
+        var downloads: [(asset: URL, target: URL, name: String)] = []
         for model in Self.models {
-            for (suffix, path) in Self.parts {
+            for (suffix, path, name) in Self.parts {
                 downloads.append((Self.releaseURL.appendingPathComponent("\(model)-\(quantization)-\(suffix)"),
-                                  staging.appendingPathComponent("\(model).mlpackage").appendingPathComponent(path)))
+                                  staging.appendingPathComponent("\(model).mlpackage").appendingPathComponent(path),
+                                  "\(model) \(name)"))
             }
         }
         try await withThrowingTaskGroup(of: Void.self) { group in
             for (index, item) in downloads.enumerated() {
                 group.addTask {
-                    let request = URLRequest(url: item.asset)
-                    let tracker = ProgressTracker { written, expected in
-                        Task { @MainActor in self.record(index, attempt: attempt, written: written, expected: expected) }
-                    }
-                    let (file, response) = try await session.download(for: request, delegate: tracker)
-                    guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
-                        let status = (response as? HTTPURLResponse)?.statusCode ?? -1
-                        if status == 404 {
-                            throw AssetMissingError(assetName: item.asset.lastPathComponent)
-                        }
-                        throw URLError(.badServerResponse)
-                    }
+                    let file = try await self.fetchAsset(item.asset, name: item.name, index: index,
+                                                         session: session, failFastOn404: failFastOn404)
+                    defer { try? FileManager.default.removeItem(at: file) }
+                    try Task.checkCancellation()
                     try FileManager.default.createDirectory(at: item.target.deletingLastPathComponent(), withIntermediateDirectories: true)
                     try FileManager.default.moveItem(at: file, to: item.target)
                 }
@@ -319,9 +310,79 @@ final class OnDeviceModelStore: ObservableObject {
         }
     }
 
-    private func record(_ index: Int, attempt: Int, written: Int64, expected: Int64) {
-        guard attempt == downloadAttempt, case .downloading = state else { return }
-        progress[index] = (written, max(expected, written))
+    private func fetchAsset(_ asset: URL, name: String, index: Int, session: URLSession,
+                            failFastOn404: Bool = false) async throws -> URL {
+        let request = URLRequest(url: asset)
+        var attempt = 1
+        while true {
+            try Task.checkCancellation()
+            let token = UUID()
+            progress[index] = (token, 0, 0)
+            let tracker = ProgressTracker { written, expected in
+                Task { @MainActor in self.record(index, token: token, written: written, expected: expected) }
+            }
+            do {
+                let (file, response) = try await session.download(for: request, delegate: tracker)
+                let status = (response as? HTTPURLResponse)?.statusCode
+                guard status == 200 else {
+                    try? FileManager.default.removeItem(at: file)
+                    if status == 404 && failFastOn404 {
+                        throw AssetMissingError(assetName: asset.lastPathComponent)
+                    }
+                    throw AssetDownloadFailure(asset: name, status: status)
+                }
+                return file
+            } catch {
+                progress.removeValue(forKey: index)
+                updateProgress()
+                try Task.checkCancellation()
+                if error is AssetMissingError || error is CancellationError || (error as? URLError)?.code == .cancelled {
+                    throw error
+                }
+                guard let delay = Self.retryDelay(after: error, attempt: attempt) else {
+                    throw (error as? AssetDownloadFailure) ?? AssetDownloadFailure(asset: name, status: nil)
+                }
+                try await Task.sleep(for: .seconds(delay))
+                attempt += 1
+            }
+        }
+    }
+
+    struct AssetDownloadFailure: LocalizedError {
+        let asset: String
+        let status: Int?
+
+        var errorDescription: String? {
+            let detail = status.map { " (HTTP \($0))" } ?? ""
+            return "Couldn't download \(asset)\(detail). Check your connection and try again."
+        }
+    }
+
+    nonisolated static func retryDelay(after error: Error, attempt: Int) -> Int? {
+        let isRetryable: Bool
+        if let failure = error as? AssetDownloadFailure {
+            isRetryable = failure.status.map { $0 != 200 } ?? false
+        } else if let code = (error as? URLError)?.code {
+            isRetryable = [.timedOut, .networkConnectionLost, .notConnectedToInternet].contains(code)
+        } else {
+            isRetryable = false
+        }
+        guard isRetryable else { return nil }
+        switch attempt {
+        case 1: return 1
+        case 2: return 3
+        default: return nil
+        }
+    }
+
+    private func record(_ index: Int, token: UUID, written: Int64, expected: Int64) {
+        guard let current = progress[index], current.token == token, written >= current.written else { return }
+        progress[index] = (token, written, max(expected, written))
+        updateProgress()
+    }
+
+    private func updateProgress() {
+        guard case .downloading = state else { return }
         let total = progress.values.reduce(0) { $0 + $1.written }
         let size = max(Int64(activeDownloadMB) << 20, progress.values.reduce(0) { $0 + $1.expected })
         state = .downloading(Double(total) / Double(size))
@@ -333,6 +394,7 @@ final class OnDeviceModelStore: ObservableObject {
 
         func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didWriteData bytesWritten: Int64,
                         totalBytesWritten: Int64, totalBytesExpectedToWrite: Int64) {
+            guard (downloadTask.response as? HTTPURLResponse)?.statusCode == 200 else { return }
             report(totalBytesWritten, totalBytesExpectedToWrite)
         }
 
