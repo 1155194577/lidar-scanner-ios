@@ -32,6 +32,8 @@
 		689529FD429343EDAFCF0312 /* E57PointCloudWriter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 257C4833C8B940A6A4A97F41 /* E57PointCloudWriter.swift */; };
 		4853B6F871424D75968B9F20 /* PointCloudWriterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 997E5FCD9C7E4D12A986ACB2 /* PointCloudWriterTests.swift */; };
 		CF6ED1ED7981AFAF892EFA80 /* MarchingCubes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 76294AC6367A88368785BCF8 /* MarchingCubes.swift */; };
+		D4E5F6A7B8C9D0E1F2A3B4C5 /* MarchingCubesMetal.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5F6A7B8C9D0E1F2A3B4C5D6 /* MarchingCubesMetal.swift */; };
+		D4E5F6A7B8C9D0E1F2A3B4C6 /* MarchingCubes.metal in Sources */ = {isa = PBXBuildFile; fileRef = E5F6A7B8C9D0E1F2A3B4C5D7 /* MarchingCubes.metal */; };
 		E5EA45F5B12368A7D5278D0D /* MarchingCubesTables.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2FAA392FDBC794626CC0E4C6 /* MarchingCubesTables.swift */; };
 		1492841C092383DD4AD2F2AA /* OnDeviceTripoSR.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F456AD6A22C866EAC4B7B84 /* OnDeviceTripoSR.swift */; };
 		1FB8CEB8A7B8A495194D0EF2 /* PrintableMesh.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1615DF4DE019A8EFA57E04A4 /* PrintableMesh.swift */; };
@@ -138,6 +140,8 @@
 		997E5FCD9C7E4D12A986ACB2 /* PointCloudWriterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PointCloudWriterTests.swift; sourceTree = "<group>"; };
 		76294AC6367A88368785BCF8 /* MarchingCubes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarchingCubes.swift; sourceTree = "<group>"; };
 		2FAA392FDBC794626CC0E4C6 /* MarchingCubesTables.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarchingCubesTables.swift; sourceTree = "<group>"; };
+		E5F6A7B8C9D0E1F2A3B4C5D6 /* MarchingCubesMetal.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarchingCubesMetal.swift; sourceTree = "<group>"; };
+		E5F6A7B8C9D0E1F2A3B4C5D7 /* MarchingCubes.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = MarchingCubes.metal; sourceTree = "<group>"; };
 		5F456AD6A22C866EAC4B7B84 /* OnDeviceTripoSR.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnDeviceTripoSR.swift; sourceTree = "<group>"; };
 		1615DF4DE019A8EFA57E04A4 /* PrintableMesh.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrintableMesh.swift; sourceTree = "<group>"; };
 		B8BFDFCA721B0D943DB447DC /* DeviceSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceSupport.swift; sourceTree = "<group>"; };
@@ -237,6 +241,8 @@
 				257C4833C8B940A6A4A97F41 /* E57PointCloudWriter.swift */,
 				76294AC6367A88368785BCF8 /* MarchingCubes.swift */,
 				2FAA392FDBC794626CC0E4C6 /* MarchingCubesTables.swift */,
+				E5F6A7B8C9D0E1F2A3B4C5D6 /* MarchingCubesMetal.swift */,
+				E5F6A7B8C9D0E1F2A3B4C5D7 /* MarchingCubes.metal */,
 				5F456AD6A22C866EAC4B7B84 /* OnDeviceTripoSR.swift */,
 				1615DF4DE019A8EFA57E04A4 /* PrintableMesh.swift */,
 			);
@@ -482,6 +488,8 @@
 				C4D5E6F7890A1B2C3D4E5F61 /* RoomPlanExporter.swift in Sources */,
 				CF6ED1ED7981AFAF892EFA80 /* MarchingCubes.swift in Sources */,
 				E5EA45F5B12368A7D5278D0D /* MarchingCubesTables.swift in Sources */,
+				D4E5F6A7B8C9D0E1F2A3B4C5 /* MarchingCubesMetal.swift in Sources */,
+				D4E5F6A7B8C9D0E1F2A3B4C6 /* MarchingCubes.metal in Sources */,
 				1492841C092383DD4AD2F2AA /* OnDeviceTripoSR.swift in Sources */,
 				1FB8CEB8A7B8A495194D0EF2 /* PrintableMesh.swift in Sources */,
 				12815EA379B5AEFDD3A4FB57 /* STLPreview.swift in Sources */,

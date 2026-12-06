@@ -74,8 +74,16 @@ enum OnDeviceTripoSR {
         log.info("TripoSR decoder finished in \(seconds(since: decoderStart), format: .fixed(precision: 2)) s (computeUnits: cpuAndGPU, resolution \(resolution))")
         onProgress(PrintProgress(stage: "mesh", message: "Making the mesh", progress: nil))
         let meshStart = ContinuousClock.now
-        let surface = MarchingCubes.extract(density, resolution: resolution, isovalue: densityThreshold, lower: -radius, upper: radius)
-        log.info("Marching Cubes finished in \(seconds(since: meshStart), format: .fixed(precision: 2)) s (resolution \(resolution))")
+        let surface: MarchingCubes.Mesh
+        let usedMetal: Bool
+        if let gpu = MetalMarchingCubes.extract(density, resolution: resolution, isovalue: densityThreshold, lower: -radius, upper: radius) {
+            surface = gpu
+            usedMetal = true
+        } else {
+            surface = MarchingCubes.extract(density, resolution: resolution, isovalue: densityThreshold, lower: -radius, upper: radius)
+            usedMetal = false
+        }
+        log.info("Marching Cubes finished in \(seconds(since: meshStart), format: .fixed(precision: 2)) s (resolution \(resolution), \(usedMetal ? "Metal" : "CPU", privacy: .public))")
         guard !surface.indices.isEmpty else { throw Failure.noSurface }
         let stl = PrintableMesh.stl(PrintableMesh.fitted(surface, heightMM: Float(heightMM)))
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathExtension("stl")
