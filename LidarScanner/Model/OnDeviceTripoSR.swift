@@ -1,6 +1,7 @@
 import CoreImage
 import CoreML
 import Foundation
+import os
 import Vision
 
 /// Photo -> STL on the iPhone, with no network, using the quantized TripoSR Core ML models
@@ -17,6 +18,14 @@ enum OnDeviceTripoSR {
     static let densityThreshold: Float = 25
     static let decoderPoints = 65536
     static let resolution = 256
+
+    static let log = Logger(subsystem: "com.lidarscanner.app", category: "OnDeviceTripoSR")
+
+    /// Wall-clock seconds since a `ContinuousClock` instant, for timing logs.
+    private static func seconds(since start: ContinuousClock.Instant) -> Double {
+        let duration = ContinuousClock.now - start
+        return Double(duration.components.seconds) + Double(duration.components.attoseconds) * 1e-18
+    }
 
     enum Failure: LocalizedError {
         case modelsMissing, unreadablePhoto, noObject, noSurface
@@ -44,19 +53,29 @@ enum OnDeviceTripoSR {
         guard let urls = OnDeviceModelStore.compiledURLs else { throw Failure.modelsMissing }
         try Task.checkCancellation()
 
+        onProgress(PrintProgress(stage: "reconstruct", message: "Building the shape on this iPhone", progress: nil))
         let configuration = MLModelConfiguration()
         configuration.computeUnits = .all
-        onProgress(PrintProgress(stage: "reconstruct", message: "Building the shape on this iPhone", progress: nil))
         let encoder = try await MLModel.load(contentsOf: urls.encoder, configuration: configuration)
         let input = try MLFeatureValue(cgImage: processed, constraint: encoder.modelDescription.inputDescriptionsByName["image"]!.imageConstraint!)
+        let encoderStart = ContinuousClock.now
         let encoded = try await encoder.prediction(from: MLDictionaryFeatureProvider(dictionary: ["image": input]))
+        log.info("TripoSR encoder finished in \(seconds(since: encoderStart), format: .fixed(precision: 2)) s (computeUnits: all)")
         guard let triplanes = encoded.featureValue(for: "triplanes")?.multiArrayValue else { throw Failure.noSurface }
         try Task.checkCancellation()
 
-        let decoder = try await MLModel.load(contentsOf: urls.decoder, configuration: configuration)
+        // The decoder interpolates the triplanes at arbitrary query points; the Neural Engine keeps
+        // falling back to the CPU for that pattern, so it runs on CPU and GPU only.
+        let decoderConfiguration = MLModelConfiguration()
+        decoderConfiguration.computeUnits = .cpuAndGPU
+        let decoder = try await MLModel.load(contentsOf: urls.decoder, configuration: decoderConfiguration)
+        let decoderStart = ContinuousClock.now
         let density = try await densityGrid(decoder: decoder, triplanes: triplanes, onProgress: onProgress)
+        log.info("TripoSR decoder finished in \(seconds(since: decoderStart), format: .fixed(precision: 2)) s (computeUnits: cpuAndGPU, resolution \(resolution))")
         onProgress(PrintProgress(stage: "mesh", message: "Making the mesh", progress: nil))
+        let meshStart = ContinuousClock.now
         let surface = MarchingCubes.extract(density, resolution: resolution, isovalue: densityThreshold, lower: -radius, upper: radius)
+        log.info("Marching Cubes finished in \(seconds(since: meshStart), format: .fixed(precision: 2)) s (resolution \(resolution))")
         guard !surface.indices.isEmpty else { throw Failure.noSurface }
         let stl = PrintableMesh.stl(PrintableMesh.fitted(surface, heightMM: Float(heightMM)))
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathExtension("stl")
@@ -156,17 +175,35 @@ final class OnDeviceModelStore: ObservableObject {
 
     static let shared = OnDeviceModelStore()
     static let releaseURL = URL(string: "https://github.com/1155194577/3d-print/releases/download/triposr-coreml-v1/")!
-    static let quantization = "int8"
+    static let fallbackQuantization = "int8"
     static let models = ["TripoSREncoder", "TripoSRDecoder"]
+
+    /// Full-precision fp16 keeps the geometry sharp and runs natively on the Neural Engine;
+    /// devices with at least 8 GB of RAM use it, everyone else stays on the smaller int8 build.
+    nonisolated static var preferredQuantization: String {
+        preferredQuantization(physicalMemory: ProcessInfo.processInfo.physicalMemory)
+    }
+
+    nonisolated static func preferredQuantization(physicalMemory: UInt64) -> String {
+        physicalMemory >= 7 << 30 ? "fp16" : fallbackQuantization
+    }
+
+    /// Approximate combined download size of both release assets, for the progress bar.
+    nonisolated static func downloadMB(for quantization: String) -> Int {
+        quantization == "fp16" ? 822 : 411
+    }
+
+    /// Download size for the quantization this device prefers.
+    nonisolated static var downloadMB: Int { downloadMB(for: preferredQuantization) }
+
     /// Release asset suffix -> path inside the .mlpackage.
     private static let parts = [("Manifest.json", "Manifest.json", "manifest"),
                                 ("model.mlmodel", "Data/com.apple.CoreML/model.mlmodel", "model"),
                                 ("weight.bin", "Data/com.apple.CoreML/weights/weight.bin", "weights")]
-    static let downloadMB = 411
-
     @Published private(set) var state: State = OnDeviceModelStore.isInstalled ? .ready : .missing
     private var task: Task<Void, Never>?
     private var progress: [Int: (token: UUID, written: Int64, expected: Int64)] = [:]
+    private var activeDownloadMB = 0
 
     nonisolated static var directory: URL {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -188,7 +225,14 @@ final class OnDeviceModelStore: ObservableObject {
         progress = [:]
         task = Task {
             do {
-                try await install()
+                let preferred = Self.preferredQuantization
+                do {
+                    try await install(quantization: preferred)
+                } catch let error as AssetMissingError where preferred != Self.fallbackQuantization {
+                    // The full-precision build is not published (yet); use the smaller int8 release.
+                    OnDeviceTripoSR.log.info("fp16 release assets missing (\(error.assetName, privacy: .public)); falling back to \(Self.fallbackQuantization, privacy: .public)")
+                    try await install(quantization: Self.fallbackQuantization)
+                }
                 state = .ready
             } catch where Task.isCancelled || error is CancellationError || (error as? URLError)?.code == .cancelled {
                 state = Self.isInstalled ? .ready : .missing
@@ -207,7 +251,17 @@ final class OnDeviceModelStore: ObservableObject {
         state = .missing
     }
 
-    private func install() async throws {
+    /// A release asset returned HTTP 404; carries the asset file name for diagnostics and fallback.
+    struct AssetMissingError: Error, LocalizedError {
+        let assetName: String
+        var errorDescription: String? { "\(assetName) was not found in the model release." }
+    }
+
+    private func install(quantization: String) async throws {
+        progress = [:]
+        activeDownloadMB = Self.downloadMB(for: quantization)
+        state = .downloading(0)
+        let failFastOn404 = quantization != Self.fallbackQuantization
         let staging = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         defer { try? FileManager.default.removeItem(at: staging) }
         let session = URLSession(configuration: .default)
@@ -215,7 +269,7 @@ final class OnDeviceModelStore: ObservableObject {
         var downloads: [(asset: URL, target: URL, name: String)] = []
         for model in Self.models {
             for (suffix, path, name) in Self.parts {
-                downloads.append((Self.releaseURL.appendingPathComponent("\(model)-\(Self.quantization)-\(suffix)"),
+                downloads.append((Self.releaseURL.appendingPathComponent("\(model)-\(quantization)-\(suffix)"),
                                   staging.appendingPathComponent("\(model).mlpackage").appendingPathComponent(path),
                                   "\(model) \(name)"))
             }
@@ -223,7 +277,8 @@ final class OnDeviceModelStore: ObservableObject {
         try await withThrowingTaskGroup(of: Void.self) { group in
             for (index, item) in downloads.enumerated() {
                 group.addTask {
-                    let file = try await self.fetchAsset(item.asset, name: item.name, index: index, session: session)
+                    let file = try await self.fetchAsset(item.asset, name: item.name, index: index,
+                                                         session: session, failFastOn404: failFastOn404)
                     defer { try? FileManager.default.removeItem(at: file) }
                     try Task.checkCancellation()
                     try FileManager.default.createDirectory(at: item.target.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -247,7 +302,8 @@ final class OnDeviceModelStore: ObservableObject {
         }
     }
 
-    private func fetchAsset(_ asset: URL, name: String, index: Int, session: URLSession) async throws -> URL {
+    private func fetchAsset(_ asset: URL, name: String, index: Int, session: URLSession,
+                            failFastOn404: Bool = false) async throws -> URL {
         let request = URLRequest(url: asset)
         var attempt = 1
         while true {
@@ -262,6 +318,9 @@ final class OnDeviceModelStore: ObservableObject {
                 let status = (response as? HTTPURLResponse)?.statusCode
                 guard status == 200 else {
                     try? FileManager.default.removeItem(at: file)
+                    if status == 404 && failFastOn404 {
+                        throw AssetMissingError(assetName: asset.lastPathComponent)
+                    }
                     throw AssetDownloadFailure(asset: name, status: status)
                 }
                 return file
@@ -269,7 +328,9 @@ final class OnDeviceModelStore: ObservableObject {
                 progress.removeValue(forKey: index)
                 updateProgress()
                 try Task.checkCancellation()
-                if error is CancellationError || (error as? URLError)?.code == .cancelled { throw error }
+                if error is AssetMissingError || error is CancellationError || (error as? URLError)?.code == .cancelled {
+                    throw error
+                }
                 guard let delay = Self.retryDelay(after: error, attempt: attempt) else {
                     throw (error as? AssetDownloadFailure) ?? AssetDownloadFailure(asset: name, status: nil)
                 }
@@ -315,7 +376,7 @@ final class OnDeviceModelStore: ObservableObject {
     private func updateProgress() {
         guard case .downloading = state else { return }
         let total = progress.values.reduce(0) { $0 + $1.written }
-        let size = max(Int64(Self.downloadMB) << 20, progress.values.reduce(0) { $0 + $1.expected })
+        let size = max(Int64(activeDownloadMB) << 20, progress.values.reduce(0) { $0 + $1.expected })
         state = .downloading(Double(total) / Double(size))
     }
 
