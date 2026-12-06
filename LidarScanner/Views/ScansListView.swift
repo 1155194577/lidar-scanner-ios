@@ -37,7 +37,7 @@ struct ScansListView: View {
                     ForEach(ScanKind.allCases) { kind in
                         let scans = store.scans(of: kind)
                         if !scans.isEmpty {
-                            Section(kind.isStandalonePrint ? kind.folderName : "\(kind.rawValue) Scans") {
+                            Section(kind.isStandalonePrint || kind == .record ? kind.folderName : "\(kind.rawValue) Scans") {
                                 ForEach(scans) { scan in
                                     row(for: scan)
                                 }
@@ -104,7 +104,15 @@ struct ScansListView: View {
             .buttonStyle(.plain)
             .accessibilityIdentifier("scan-\(scan.name)")
 
-            if !scan.kind.isStandalonePrint {
+            if scan.kind == .record {
+                ShareLink(item: scan.url) {
+                    Image(systemName: "square.and.arrow.up")
+                        .foregroundStyle(Color.accentColor)
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel("Share recording ZIP")
+                .accessibilityIdentifier("share-\(scan.name)")
+            } else if !scan.kind.isStandalonePrint {
                 Button {
                     startPrint(scan)
                 } label: {
@@ -225,7 +233,13 @@ private struct ScanDetailView: View {
 
     var body: some View {
         List {
-            if !scan.kind.isStandalonePrint {
+            if scan.kind == .record {
+                Section("Recording") {
+                    ShareLink(item: scan.url) {
+                        Label("Share ZIP", systemImage: "square.and.arrow.up")
+                    }
+                }
+            } else if !scan.kind.isStandalonePrint {
                 Section("Source Scan") {
                     Button {
                         previewURL = scan.url
@@ -323,7 +337,7 @@ private struct ScanDetailView: View {
             .accessibilityIdentifier("confirmDeleteScan")
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text(scan.kind.isStandalonePrint
+            Text(scan.kind.isStandalonePrint || scan.kind == .record
                  ? "This permanently deletes the saved file. This cannot be undone."
                  : "This permanently deletes the scan, its LiDAR points, saved STL and G-code. This cannot be undone.")
         }

@@ -75,6 +75,12 @@ struct HomeView: View {
                         subtitle: "Photograph a drawing on paper and the ink becomes a printable 3D model. No LiDAR needed.",
                         identifier: "sketchButton", compact: compact
                     ) { activeMode = .sketch }
+                    ModeRow(
+                        systemImage: ScanKind.record.systemImage,
+                        title: "Sensor Recording",
+                        subtitle: "Record video with per-frame timestamps, GPS, camera pose and LiDAR depth, saved as one bundle.",
+                        identifier: "sensorRecordButton", compact: compact
+                    ) { activeMode = .record }
                 }
             }
             .navigationTitle("LiDAR Scanner")
@@ -100,6 +106,7 @@ struct HomeView: View {
 }
 
 private struct ScanModeView: View {
+    @EnvironmentObject private var store: ScanStore
     let kind: ScanKind
 
     var body: some View {
@@ -126,6 +133,13 @@ private struct ScanModeView: View {
             }
         case .sketch:
             SketchView()
+        case .record:
+            if DeviceSupport.sensorRecording {
+                SensorRecordView(store: store)
+            } else {
+                UnsupportedView(feature: "Sensor Recording",
+                                requirement: "an iPhone or iPad with a LiDAR sensor")
+            }
         case .space:
             if DeviceSupport.spaceScan {
                 SpaceScanView()

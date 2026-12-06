@@ -35,6 +35,7 @@ targets:
           NSAllowsLocalNetworking: true
         NSLocalNetworkUsageDescription: Print sends scans to the print server you set in Settings, which can be on your local network.
         NSCameraUsageDescription: The camera and LiDAR sensor are used to capture 3D scans of rooms and objects, and the front TrueDepth camera to scan your face for a printable bust.
+        NSLocationWhenInUseUsageDescription: Sensor Recording stamps each video frame with your GPS position so recordings can be matched to real-world locations.
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: true
         ITSAppUsesNonExemptEncryption: false

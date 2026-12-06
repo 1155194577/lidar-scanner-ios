@@ -9,6 +9,7 @@ struct LidarScannerApp: App {
 
     init() {
         let store = ScanStore()
+        RecordingArchive.reconcileAbandonedWork(in: store.directory)
         LaunchArguments.apply(to: store)
         _store = StateObject(wrappedValue: store)
     }
