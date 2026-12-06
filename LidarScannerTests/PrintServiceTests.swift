@@ -765,6 +765,24 @@ final class PrintServiceTests: XCTestCase {
     }
 
     @MainActor
+    func testBackgroundSTLIsPersistedBeforeOptionalColourIsFetched() throws {
+        let suite = "PrintJobs-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let job = PrintJob(id: UUID().uuidString, name: "Colour preview", kind: "photo", baseURL: PrintService.configuredBaseURL)
+        defaults.set(try JSONEncoder().encode([job]), forKey: "printJobs")
+        let manager = PrintJobManager(defaults: defaults, notifications: false, makeService: { _, _ in try self.service() })
+        let stl = directory.appendingPathComponent("download.stl")
+        try Data("stl".utf8).write(to: stl)
+        manager.completeDownload(id: job.id, result: .success(PrintOutput(url: stl, hasRemoteColour: true)))
+        let saved = try XCTUnwrap(manager.jobs.first?.result)
+        defer { manager.dismiss(manager.jobs[0]) }
+        XCTAssertEqual(try Data(contentsOf: saved), Data("stl".utf8))
+        XCTAssertEqual(PrintJobManager(defaults: defaults, notifications: false).jobs.first?.result, saved)
+        XCTAssertNil(saved.existingColourSidecar)
+    }
+
+    @MainActor
     func testTerminalBackgroundHTTPFailuresNotifyInsteadOfReconnecting() throws {
         for status in [404, 422, 500] {
             let suite = "PrintJobs-\(UUID().uuidString)"

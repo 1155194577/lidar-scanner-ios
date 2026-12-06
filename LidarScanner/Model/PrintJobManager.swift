@@ -469,19 +469,22 @@ final class PrintJobManager: ObservableObject {
 
     enum Transfer { case stream, download }
 
-    func completeDownload(id: String, result: Result<PrintOutput, Error>) async {
-        if case .success(let output) = result, output.hasRemoteColour,
-           let job = jobs.first(where: { $0.id == id && !$0.isFinished }),
-           let service = try? service(job) {
-            // A concurrent foreground stream may also finish the job while this downloads.
+    func colourPreview(for stl: URL) -> URL? { stl.existingColourSidecar }
+
+    func completeDownload(id: String, result: Result<PrintOutput, Error>) {
+        complete(id: id, result: result, source: .download)
+        guard case .success(let output) = result, output.hasRemoteColour,
+              let job = jobs.first(where: { $0.id == id }), let stl = job.result,
+              stl.existingColourSidecar == nil, let service = try? service(job) else { return }
+        Task {
+            guard jobs.contains(where: { $0.id == id && $0.result == stl }) else { return }
             let staging = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
             defer { try? FileManager.default.removeItem(at: staging) }
             await service.saveColour(jobID: id, to: staging)
-            if jobs.contains(where: { $0.id == id && !$0.isFinished }) {
-                try? FileManager.default.moveItem(at: staging, to: output.url.colourSidecar)
-            }
+            guard jobs.contains(where: { $0.id == id && $0.result == stl }),
+                  (try? FileManager.default.moveItem(at: staging, to: stl.colourSidecar)) != nil else { return }
+            objectWillChange.send()
         }
-        complete(id: id, result: result, source: .download)
     }
 
     private func removeTransferFile(_ id: String) {
@@ -633,7 +636,7 @@ final class PrintBackgroundDownload: NSObject, URLSessionDownloadDelegate, @unch
         guard let id = downloadTask.taskDescription else { return }
         let result = Result { try Self.saveResponse(downloadTask.response, file: location, id: id) }
         Task { @MainActor in
-            await PrintJobManager.shared.completeDownload(id: id, result: result)
+            PrintJobManager.shared.completeDownload(id: id, result: result)
         }
     }
 

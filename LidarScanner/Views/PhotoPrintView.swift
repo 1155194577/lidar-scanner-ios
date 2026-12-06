@@ -127,6 +127,7 @@ struct PrintedModel: Identifiable {
 
 struct PrintResultView: View {
     @EnvironmentObject private var store: ScanStore
+    @EnvironmentObject private var printJobs: PrintJobManager
     @Environment(\.dismiss) private var dismiss
     @State private var isSharing = false
     @State private var isSharingGCode = false
@@ -148,10 +149,12 @@ struct PrintResultView: View {
     }
 
     var body: some View {
+        let colour = printJobs.colourPreview(for: model.url)
         NavigationStack {
             List {
                 Section {
                     STLPreview(url: model.url)
+                        .id(colour)
                         .listRowInsets(EdgeInsets())
                     Label(model.url.lastPathComponent, systemImage: "doc")
                         .accessibilityIdentifier("printResultFilename")
@@ -198,7 +201,7 @@ struct PrintResultView: View {
                     } label: {
                         Label("Share STL", systemImage: "square.and.arrow.up")
                     }
-                    if let colour = model.url.existingColourSidecar {
+                    if let colour {
                         ShareLink(item: colour) {
                             Label("Share Colour Model (GLB)", systemImage: "square.and.arrow.up")
                         }
