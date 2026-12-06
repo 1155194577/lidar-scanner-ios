@@ -2,6 +2,18 @@ import XCTest
 @testable import LidarScanner
 
 final class OnDeviceMeshTests: XCTestCase {
+    func testGLBPreservesIndexedColoursAndOrientation() throws {
+        let surface = MarchingCubes.Mesh(positions: [SIMD3(0, 0, 0), SIMD3(1, 0, 0), SIMD3(0, 2, 3)],
+                                        indices: [2, 0, 1])
+        let colours: [SIMD3<Float>] = [SIMD3(1, 0, 0), SIMD3(0, 1, 0), SIMD3(0, 0, 1)]
+        let bytes = try ColourMesh(surface: surface, colours: colours).glb()
+        let decoded = try XCTUnwrap(ColourMesh.readGLB(bytes))
+        XCTAssertEqual(decoded.surface.positions, surface.positions)
+        XCTAssertEqual(decoded.surface.indices, surface.indices)
+        XCTAssertEqual(decoded.colours, colours)
+        XCTAssertNil(ColourMesh.readGLB(Data(bytes.dropLast())))
+    }
+
     private func signedVolume(_ mesh: MarchingCubes.Mesh) -> Float {
         var volume: Float = 0
         for i in stride(from: 0, to: mesh.indices.count, by: 3) {

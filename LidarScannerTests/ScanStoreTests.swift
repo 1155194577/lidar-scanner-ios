@@ -13,6 +13,22 @@ final class ScanStoreTests: XCTestCase {
         try? FileManager.default.removeItem(at: directory)
     }
 
+    func testSketchColourCompanionSurvivesReloadAndIsDeletedWithSTL() throws {
+        let store = ScanStore(directory: directory)
+        let source = directory.appendingPathComponent("Sketch result.stl")
+        try Data("stl".utf8).write(to: source)
+        let colourData = Data("glb".utf8)
+        try colourData.write(to: source.colourSidecar)
+        try store.savePrint(source, kind: .sketch)
+        let reopened = ScanStore(directory: directory)
+        let scan = try XCTUnwrap(reopened.scans(of: .sketch).first)
+        let colour = try XCTUnwrap(scan.printedColourURL)
+        XCTAssertEqual(try Data(contentsOf: colour), colourData)
+        try reopened.delete(scan)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: colour.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: scan.url.path))
+    }
+
     func testCreatesDirectoryAndStartsEmpty() {
         let store = ScanStore(directory: directory)
         XCTAssertTrue(FileManager.default.fileExists(atPath: directory.path))

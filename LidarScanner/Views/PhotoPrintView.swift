@@ -110,23 +110,25 @@ struct PrintedModel: Identifiable {
     var id: URL { url }
 
     @MainActor
-    func save(in store: ScanStore) throws {
+    @discardableResult
+    func save(in store: ScanStore) throws -> URL {
         if let scan = sourceScan {
-            try store.savePrintedSTL(url, for: scan)
+            return try store.savePrintedSTL(url, for: scan)
         } else if let fileName = sourceScanFileName {
             store.reload()
             guard let scan = store.scans.first(where: { $0.url.lastPathComponent == fileName && $0.kind != .photo }) else {
                 throw CocoaError(.fileNoSuchFile)
             }
-            try store.savePrintedSTL(url, for: scan)
+            return try store.savePrintedSTL(url, for: scan)
         } else {
-            try store.savePrint(url, kind: kind)
+            return try store.savePrint(url, kind: kind)
         }
     }
 }
 
 struct PrintResultView: View {
     @EnvironmentObject private var store: ScanStore
+    @EnvironmentObject private var printJobs: PrintJobManager
     @Environment(\.dismiss) private var dismiss
     @State private var isSharing = false
     @State private var isSharingGCode = false
@@ -148,10 +150,12 @@ struct PrintResultView: View {
     }
 
     var body: some View {
+        let colour = printJobs.colourPreview(for: model.url)
         NavigationStack {
             List {
                 Section {
                     STLPreview(url: model.url)
+                        .id(colour)
                         .listRowInsets(EdgeInsets())
                     Label(model.url.lastPathComponent, systemImage: "doc")
                         .accessibilityIdentifier("printResultFilename")
@@ -197,6 +201,11 @@ struct PrintResultView: View {
                         isSharing = true
                     } label: {
                         Label("Share STL", systemImage: "square.and.arrow.up")
+                    }
+                    if let colour {
+                        ShareLink(item: colour) {
+                            Label("Share Colour Model (GLB)", systemImage: "square.and.arrow.up")
+                        }
                     }
                     if FileManager.default.fileExists(atPath: model.url.gcodeSidecar.path) {
                         Button {
@@ -245,7 +254,7 @@ struct PrintResultView: View {
 
     private func save() {
         do {
-            try model.save(in: store)
+            try printJobs.save(model, in: store)
             isSaved = true
         } catch {
             saveError = error.localizedDescription

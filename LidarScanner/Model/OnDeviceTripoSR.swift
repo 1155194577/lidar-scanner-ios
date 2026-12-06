@@ -17,6 +17,7 @@ enum OnDeviceTripoSR {
     static let radius: Float = 0.87
     static let densityThreshold: Float = 25
     static let decoderPoints = 65536
+    static let rgbPoints = 8192
     static let resolution = 256
 
     static let log = Logger(subsystem: "com.lidarscanner.app", category: "OnDeviceTripoSR")
@@ -85,10 +86,55 @@ enum OnDeviceTripoSR {
         }
         log.info("Marching Cubes finished in \(seconds(since: meshStart), format: .fixed(precision: 2)) s (resolution \(resolution), \(usedMetal ? "Metal" : "CPU", privacy: .public))")
         guard !surface.indices.isEmpty else { throw Failure.noSurface }
-        let stl = PrintableMesh.stl(PrintableMesh.fitted(surface, heightMM: Float(heightMM)))
+        let fitted = PrintableMesh.fitted(surface, heightMM: Float(heightMM))
+        let stl = PrintableMesh.stl(fitted)
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathExtension("stl")
         try stl.write(to: url, options: .atomic)
+        if let rgbURL = await OnDeviceModelStore.shared.colourDecoderURL() {
+            do {
+                let colours = try await vertexColours(surface.positions, decoderURL: rgbURL, triplanes: triplanes)
+                let metres = MarchingCubes.Mesh(positions: fitted.positions.map { $0 / 1000 }, indices: fitted.indices)
+                try ColourMesh(surface: metres, colours: colours).glb().write(to: url.colourSidecar, options: .atomic)
+            } catch {
+                log.error("TripoSR colour preview unavailable: \(error.localizedDescription, privacy: .public)")
+            }
+        }
         return url
+    }
+
+    private static func vertexColours(_ vertices: [SIMD3<Float>], decoderURL: URL,
+                                      triplanes: MLMultiArray) async throws -> [SIMD3<Float>] {
+        let configuration = MLModelConfiguration()
+        configuration.computeUnits = .cpuAndGPU
+        let decoder = try await MLModel.load(contentsOf: decoderURL, configuration: configuration)
+        var colours = [SIMD3<Float>]()
+        colours.reserveCapacity(vertices.count)
+        for start in stride(from: 0, to: vertices.count, by: rgbPoints) {
+            try Task.checkCancellation()
+            let count = min(rgbPoints, vertices.count - start)
+            let points = try MLMultiArray(shape: [NSNumber(value: rgbPoints), 3], dataType: .float32)
+            points.withUnsafeMutableBufferPointer(ofType: Float.self) { buffer, strides in
+                for i in 0..<rgbPoints {
+                    let v = vertices[start + min(i, count - 1)]
+                    for axis in 0..<3 { buffer[i * strides[0] + axis * strides[1]] = v[axis] }
+                }
+            }
+            let output = try await decoder.prediction(from: MLDictionaryFeatureProvider(dictionary: [
+                "triplanes": MLFeatureValue(multiArray: triplanes), "points": MLFeatureValue(multiArray: points),
+            ]))
+            guard let rgb = output.featureValue(for: "rgb")?.multiArrayValue,
+                  rgb.shape.map(\.intValue) == [rgbPoints, 3], rgb.dataType == .float32 else { throw Failure.noSurface }
+            let row = rgb.strides[0].intValue, column = rgb.strides[1].intValue
+            try rgb.withUnsafeBufferPointer(ofType: Float.self) { buffer in
+                for i in 0..<count {
+                    let p = i * row
+                    let value = SIMD3(buffer[p], buffer[p + column], buffer[p + 2 * column])
+                    guard [value.x, value.y, value.z].allSatisfy({ (0...1).contains($0) }) else { throw Failure.noSurface }
+                    colours.append(value)
+                }
+            }
+        }
+        return colours
     }
 
     /// Density at every vertex of a `resolution`^3 grid over [-radius, radius]^3, x-major, in decoder-sized chunks.
@@ -210,6 +256,7 @@ final class OnDeviceModelStore: ObservableObject {
                                 ("weight.bin", "Data/com.apple.CoreML/weights/weight.bin", "weights")]
     @Published private(set) var state: State = OnDeviceModelStore.isInstalled ? .ready : .missing
     private var task: Task<Void, Never>?
+    private var colourTask: Task<URL?, Never>?
     private var progress: [Int: (token: UUID, written: Int64, expected: Int64)] = [:]
     private var activeDownloadMB = 0
 
@@ -242,6 +289,7 @@ final class OnDeviceModelStore: ObservableObject {
                     try await install(quantization: Self.fallbackQuantization)
                 }
                 state = .ready
+                _ = await colourDecoderURL()
             } catch where Task.isCancelled || error is CancellationError || (error as? URLError)?.code == .cancelled {
                 state = Self.isInstalled ? .ready : .missing
             } catch {
@@ -255,8 +303,43 @@ final class OnDeviceModelStore: ObservableObject {
 
     func delete() {
         task?.cancel()
+        colourTask?.cancel()
         try? FileManager.default.removeItem(at: Self.directory)
         state = .missing
+    }
+
+    func colourDecoderURL() async -> URL? {
+        let name = "TripoSRRGBDecoder"
+        let target = Self.directory.appendingPathComponent(name).appendingPathExtension("mlmodelc")
+        if FileManager.default.fileExists(atPath: target.path) { return target }
+        if let colourTask { return await colourTask.value }
+        let download = Task<URL?, Never> {
+            let staging = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+                .appendingPathExtension("mlpackage")
+            defer { try? FileManager.default.removeItem(at: staging) }
+            do {
+                for (suffix, path, _) in Self.parts {
+                    let asset = Self.releaseURL.appendingPathComponent("\(name)-fp16-\(suffix)")
+                    let request = URLRequest(url: asset, timeoutInterval: 8)
+                    let (data, response) = try await URLSession.shared.data(for: request)
+                    guard (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+                    let file = staging.appendingPathComponent(path)
+                    try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+                    try data.write(to: file)
+                }
+                let compiled = try await MLModel.compileModel(at: staging)
+                defer { try? FileManager.default.removeItem(at: compiled) }
+                try Task.checkCancellation()
+                try FileManager.default.moveItem(at: compiled, to: target)
+                return target
+            } catch {
+                return nil
+            }
+        }
+        colourTask = download
+        let result = await download.value
+        colourTask = nil
+        return result
     }
 
     /// A release asset returned HTTP 404; carries the asset file name for diagnostics and fallback.

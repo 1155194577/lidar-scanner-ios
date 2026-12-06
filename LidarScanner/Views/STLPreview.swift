@@ -24,8 +24,12 @@ struct STLPreview: View {
         .frame(maxWidth: .infinity)
         .task(id: url) {
             let file = url
-            let result = await Task.detached(priority: .userInitiated) {
-                (try? Data(contentsOf: file, options: .mappedIfSafe)).flatMap(STLMesh.init(data:))
+            let result = await Task.detached(priority: .userInitiated) { () -> STLMesh? in
+                if let colour = file.existingColourSidecar,
+                   let data = try? Data(contentsOf: colour, options: .mappedIfSafe),
+                   let coloured = ColourMesh.readGLB(data),
+                   let mesh = STLMesh(coloured: coloured) { return mesh }
+                return (try? Data(contentsOf: file, options: .mappedIfSafe)).flatMap(STLMesh.init(data:))
             }.value
             guard !Task.isCancelled else { return }
             mesh = result
@@ -37,6 +41,12 @@ struct STLPreview: View {
 struct STLMesh {
     let vertices: [SIMD3<Float>]
     let normals: [SIMD3<Float>]
+    let colours: [SIMD3<Float>]?
+
+    init?(coloured mesh: ColourMesh) {
+        self.init(positions: mesh.surface.indices.map { mesh.surface.positions[Int($0)] },
+                  colours: mesh.surface.indices.map { mesh.colours[Int($0)] })
+    }
 
     init?(data: Data) {
         var positions = [SIMD3<Float>]()
@@ -65,6 +75,10 @@ struct STLMesh {
                 positions.append(SIMD3(x, y, z))
             }
         }
+        self.init(positions: positions, colours: nil)
+    }
+
+    private init?(positions: [SIMD3<Float>], colours: [SIMD3<Float>]?) {
         guard let first = positions.first, positions.count.isMultiple(of: 3) else { return nil }
         var minimum = first
         var maximum = first
@@ -86,6 +100,7 @@ struct STLMesh {
             faceNormals.append(contentsOf: [normal, normal, normal])
         }
         normals = faceNormals
+        self.colours = colours
     }
 }
 
@@ -97,11 +112,19 @@ private struct STLScene: UIViewRepresentable {
         let scene = SCNScene()
         let indices = mesh.vertices.indices.map { UInt32($0) }
         let triangles = SCNGeometryElement(indices: indices, primitiveType: .triangles)
-        let geometry = SCNGeometry(sources: [
+        var sources = [
             SCNGeometrySource(vertices: mesh.vertices.map { SCNVector3($0.x, $0.y, $0.z) }),
             SCNGeometrySource(normals: mesh.normals.map { SCNVector3($0.x, $0.y, $0.z) })
-        ], elements: [triangles])
-        geometry.firstMaterial?.diffuse.contents = UIColor.systemTeal
+        ]
+        if let colours = mesh.colours {
+            let rgba = colours.map { SIMD4($0.x, $0.y, $0.z, 1) }
+            sources.append(SCNGeometrySource(data: rgba.withUnsafeBytes { Data($0) }, semantic: .color,
+                                            vectorCount: rgba.count, usesFloatComponents: true,
+                                            componentsPerVector: 4, bytesPerComponent: 4,
+                                            dataOffset: 0, dataStride: MemoryLayout<SIMD4<Float>>.stride))
+        }
+        let geometry = SCNGeometry(sources: sources, elements: [triangles])
+        geometry.firstMaterial?.diffuse.contents = mesh.colours == nil ? UIColor.systemTeal : UIColor.white
         geometry.firstMaterial?.isDoubleSided = true
         let model = SCNNode(geometry: geometry)
         model.eulerAngles.x = -.pi / 2

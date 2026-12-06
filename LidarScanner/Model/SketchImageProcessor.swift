@@ -8,6 +8,8 @@ import Vision
 /// framed like `OnDeviceTripoSR.preprocess` produces (centred at 85 % of a 512 x 512 frame, on 50 % grey).
 enum SketchImageProcessor {
     typealias GrayImage = (values: [UInt8], width: Int, height: Int)
+    private static let background: UInt8 = 128
+    private static let inkContrast = 24
 
     enum Failure: LocalizedError {
         case unreadablePhoto, noDrawing
@@ -50,21 +52,22 @@ enum SketchImageProcessor {
         if let (corrected, polarity) = straightened(page, gray: grayscalePage) {
             let correctedGray = try grayscale(corrected)
             if polarity == .lighter || hasInteriorInk(correctedGray) {
-                if let output = framedDrawing(correctedGray) { return output }
+                if let output = try framedDrawing(correctedGray, source: corrected) { return output }
             }
             if polarity == .lighter { throw Failure.noDrawing }
         }
-        guard let output = framedDrawing(grayscalePage) else { throw Failure.noDrawing }
+        guard let output = try framedDrawing(grayscalePage, source: page) else { throw Failure.noDrawing }
         return output
     }
 
-    private static func framedDrawing(_ grayscalePage: GrayImage) -> CGImage? {
+    private static func framedDrawing(_ grayscalePage: GrayImage, source: CIImage) throws -> CGImage? {
         let gray = normalizedIllumination(grayscalePage)
         guard let threshold = inkThreshold(values: gray.values),
               let inkBox = inkBox(values: gray.values, width: gray.width, height: gray.height, threshold: threshold) else {
             return nil
         }
-        return framed(gray: gray, inkBox: inkBox, threshold: threshold)
+        return framed(gray: gray, rgb: try rgbaPixels(source, width: gray.width, height: gray.height),
+                      inkBox: inkBox, threshold: threshold)
     }
 
     // On a darker candidate, ink along its resampled perimeter alone can be the outline of a filled shape.
@@ -344,11 +347,27 @@ enum SketchImageProcessor {
         return CGRect(x: minX, y: minY, width: maxX - minX + 1, height: maxY - minY + 1)
     }
 
-    /// Renders the binarized drawing framed like the TripoSR input: the ink bounding box centred
-    /// at `OnDeviceTripoSR.foregroundRatio` of the frame, ink black, paper replaced by 50 % grey.
-    private static func framed(gray: GrayImage, inkBox: CGRect, threshold: UInt8) -> CGImage {
+    private static func rgbaPixels(_ image: CIImage, width: Int, height: Int) throws -> [UInt8] {
+        guard let rendered = CIContext().createCGImage(image, from: image.extent) else {
+            throw Failure.unreadablePhoto
+        }
+        var rgba = [UInt8](repeating: 0, count: width * height * 4)
+        let drawn = rgba.withUnsafeMutableBytes { pointer -> Bool in
+            guard let context = CGContext(data: pointer.baseAddress, width: width, height: height,
+                                          bitsPerComponent: 8, bytesPerRow: width * 4,
+                                          space: CGColorSpaceCreateDeviceRGB(),
+                                          bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+            context.draw(rendered, in: CGRect(x: 0, y: 0, width: width, height: height))
+            return true
+        }
+        guard drawn else { throw Failure.unreadablePhoto }
+        return rgba
+    }
+
+    /// Frames detected ink in its original colour and replaces the paper with 50 % grey.
+    private static func framed(gray: GrayImage, rgb: [UInt8], inkBox: CGRect, threshold: UInt8) -> CGImage {
         let size = OnDeviceTripoSR.imageSize
-        var rgba = framedPixels(gray: gray, inkBox: inkBox, threshold: threshold)
+        var rgba = framedPixels(gray: gray, rgb: rgb, inkBox: inkBox, threshold: threshold)
         return rgba.withUnsafeMutableBytes { pointer -> CGImage in
             let context = CGContext(data: pointer.baseAddress, width: size, height: size,
                                     bitsPerComponent: 8, bytesPerRow: size * 4,
@@ -358,13 +377,13 @@ enum SketchImageProcessor {
         }
     }
 
-    private static func framedPixels(gray: GrayImage, inkBox: CGRect, threshold: UInt8) -> [UInt8] {
+    private static func framedPixels(gray: GrayImage, rgb: [UInt8], inkBox: CGRect, threshold: UInt8) -> [UInt8] {
         let size = OnDeviceTripoSR.imageSize
         let ratio = OnDeviceTripoSR.foregroundRatio
         let side = max(inkBox.width, inkBox.height) / ratio
         let step = side / CGFloat(size)
 
-        var rgba = [UInt8](repeating: 128, count: size * size * 4)
+        var rgba = [UInt8](repeating: background, count: size * size * 4)
         for index in stride(from: 3, to: rgba.count, by: 4) { rgba[index] = 255 }
         // Preserve ink if any source pixel in the output pixel's footprint belongs to a stroke.
         func footprints(origin: CGFloat, lower: Int, upper: Int) -> [Range<Int>] {
@@ -379,13 +398,29 @@ enum SketchImageProcessor {
         for y in 0..<size {
             guard !rows[y].isEmpty else { continue }
             for x in 0..<size {
-                if rows[y].contains(where: { sy in columns[x].contains { sx in
-                    gray.values[sy * gray.width + sx] <= threshold
-                } }) {
+                var ink: Int?
+                for sy in rows[y] {
+                    for sx in columns[x] {
+                        let sample = sy * gray.width + sx
+                        if gray.values[sample] <= threshold,
+                           ink.map({ gray.values[sample] < gray.values[$0] }) ?? true {
+                            ink = sample
+                        }
+                    }
+                }
+                if let ink {
                     let offset = (y * size + x) * 4
-                    rgba[offset] = 0
-                    rgba[offset + 1] = 0
-                    rgba[offset + 2] = 0
+                    let source = ink * 4
+                    let r = Int(rgb[source]), g = Int(rgb[source + 1]), b = Int(rgb[source + 2])
+                    let grey = Int(background)
+                    if max(abs(r - grey), abs(g - grey), abs(b - grey)) < inkContrast {
+                        let scale = Float(grey - inkContrast) / Float(max(r, g, b))
+                        for channel in 0..<3 {
+                            rgba[offset + channel] = UInt8((Float(rgb[source + channel]) * scale).rounded())
+                        }
+                    } else {
+                        for channel in 0..<3 { rgba[offset + channel] = rgb[source + channel] }
+                    }
                 }
             }
         }

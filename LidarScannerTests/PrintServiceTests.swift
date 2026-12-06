@@ -134,6 +134,20 @@ final class PrintServiceTests: XCTestCase {
         }
     }
 
+    func testColourPreviewHeaderAndDownloadRoute() throws {
+        let http = try XCTUnwrap(HTTPURLResponse(url: URL(string: "https://print.test/print/job/result")!,
+            statusCode: 200, httpVersion: nil, headerFields: [
+                "Content-Type": "model/stl", "X-Print-Report": #"{"colour_preview":true}"#
+            ]))
+        let report = try XCTUnwrap(PrintReport.report(in: http))
+        XCTAssertTrue(report.colourPreview)
+        XCTAssertFalse(try JSONDecoder().decode(PrintReport.self, from: Data("{}".utf8)).colourPreview)
+        let request = try PrintService(baseURL: "https://print.test", token: "test").jobRequest(id: "job", route: .glb)
+        XCTAssertEqual(request.url?.absoluteString, "https://print.test/print/job/glb")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Accept"), "model/gltf-binary")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer test")
+    }
+
     func testOptimisationIsOptInAndOnlySentOnFinalSubmit() throws {
         let client = try PrintService(baseURL: "http://localhost:8765")
         let input = PrintInput.photo(Data("jpeg".utf8), heightMM: 120)
@@ -748,6 +762,52 @@ final class PrintServiceTests: XCTestCase {
         let ready = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in manager.jobs.first?.result != nil }, object: nil)
         await fulfillment(of: [ready], timeout: 2)
         manager.dismiss(manager.jobs[0])
+    }
+
+    @MainActor
+    func testBackgroundSTLIsPersistedBeforeOptionalColourIsFetched() throws {
+        let suite = "PrintJobs-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let job = PrintJob(id: UUID().uuidString, name: "Colour preview", kind: "photo", baseURL: PrintService.configuredBaseURL)
+        defaults.set(try JSONEncoder().encode([job]), forKey: "printJobs")
+        let manager = PrintJobManager(defaults: defaults, notifications: false, makeService: { _, _ in try self.service() })
+        let stl = directory.appendingPathComponent("download.stl")
+        try Data("stl".utf8).write(to: stl)
+        manager.completeDownload(id: job.id, result: .success(PrintOutput(url: stl, hasRemoteColour: true)))
+        let saved = try XCTUnwrap(manager.jobs.first?.result)
+        defer { manager.dismiss(manager.jobs[0]) }
+        XCTAssertEqual(try Data(contentsOf: saved), Data("stl".utf8))
+        XCTAssertEqual(PrintJobManager(defaults: defaults, notifications: false).jobs.first?.result, saved)
+        XCTAssertNil(saved.existingColourSidecar)
+    }
+
+    @MainActor
+    func testLateColourReachesSavedPrintAfterDismissingJob() async throws {
+        let suite = "PrintJobs-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let job = PrintJob(id: UUID().uuidString, name: "Saved colour", kind: "photo", baseURL: PrintService.configuredBaseURL)
+        defaults.set(try JSONEncoder().encode([job]), forKey: "printJobs")
+        let colour = Data("glb".utf8)
+        StubProtocol.handler = { request in
+            XCTAssertEqual(request.url?.lastPathComponent, "glb")
+            return (200, "model/gltf-binary", colour)
+        }
+        let manager = PrintJobManager(defaults: defaults, notifications: false, makeService: { _, _ in try self.service() })
+        let store = ScanStore(directory: directory.appendingPathComponent("Scans"))
+        let stl = directory.appendingPathComponent("download.stl")
+        try Data("stl".utf8).write(to: stl)
+        let download = try XCTUnwrap(manager.completeDownload(id: job.id,
+            result: .success(PrintOutput(url: stl, hasRemoteColour: true))))
+        let model = try XCTUnwrap(manager.printedModel(for: manager.jobs[0]))
+        try manager.save(model, in: store)
+        XCTAssertNil(store.scans.first?.printedColourURL)
+        manager.dismiss(manager.jobs[0])
+        await download.value
+        let preview = try XCTUnwrap(store.scans.first?.printedColourURL)
+        XCTAssertEqual(try Data(contentsOf: preview), colour)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: model.url.path))
     }
 
     @MainActor

@@ -92,11 +92,42 @@ final class SketchImageProcessorTests: XCTestCase {
         XCTAssertEqual(output.height, OnDeviceTripoSR.imageSize)
     }
 
+    func testProcessKeepsDifferentInkColoursInsteadOfTurningThemBlack() throws {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let drawing = UIGraphicsImageRenderer(size: CGSize(width: 160, height: 140), format: format).pngData { context in
+            UIColor.white.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 160, height: 140))
+            UIColor(red: 0.60, green: 0, blue: 0, alpha: 1).setFill()
+            context.fill(CGRect(x: 35, y: 40, width: 30, height: 55))
+            UIColor(red: 0, green: 0, blue: 0.60, alpha: 1).setFill()
+            context.fill(CGRect(x: 90, y: 40, width: 30, height: 55))
+        }
+        let output = try SketchImageProcessor.process(drawing)
+        let pixels = try XCTUnwrap(output.dataProvider?.data) as Data
+        let columns = stride(from: 0, to: pixels.count, by: 4)
+        XCTAssertTrue(columns.contains { pixels[$0] > 120 && pixels[$0 + 2] < 20 })
+        XCTAssertTrue(columns.contains { pixels[$0 + 2] > 120 && pixels[$0] < 20 })
+    }
+
     func testBlankPageThrowsNoDrawing() throws {
         let data = try png(paper: 246, ink: [])
         XCTAssertThrowsError(try SketchImageProcessor.process(data)) { error in
             XCTAssertEqual(error as? SketchImageProcessor.Failure, .noDrawing)
         }
+    }
+
+    func testInkMatchingTheGreyFrameIsStillVisible() throws {
+        let drawing = try png(paper: 255, ink: [
+            (yRange: 40...80, xRange: 45...100, value: UInt8(128))
+        ])
+        let output = try SketchImageProcessor.process(drawing)
+        let pixels = try XCTUnwrap(output.dataProvider?.data) as Data
+        let centre = (output.height / 2) * output.bytesPerRow + (output.width / 2) * 4
+        XCTAssertEqual(pixels[0], 128)
+        XCTAssertLessThanOrEqual(pixels[centre], 104)
+        XCTAssertEqual(pixels[centre], pixels[centre + 1])
+        XCTAssertEqual(pixels[centre], pixels[centre + 2])
     }
 
     func testUniformDarkPhotoThrowsNoDrawing() throws {
@@ -138,7 +169,7 @@ final class SketchImageProcessorTests: XCTestCase {
         let output = try SketchImageProcessor.process(data)
         let pixels = try XCTUnwrap(output.dataProvider?.data) as Data
         let middle = (output.height / 2) * output.bytesPerRow
-        XCTAssertGreaterThan((0..<output.width).filter { pixels[middle + $0 * 4] == 0 }.count, 400)
+        XCTAssertGreaterThan((0..<output.width).filter { pixels[middle + $0 * 4] == 205 }.count, 400)
         XCTAssertEqual(pixels[0], 128)
     }
 
@@ -154,8 +185,8 @@ final class SketchImageProcessorTests: XCTestCase {
         let output = try SketchImageProcessor.process(data)
         let pixels = try XCTUnwrap(output.dataProvider?.data) as Data
         let middle = (output.height / 2) * output.bytesPerRow
-        XCTAssertEqual(pixels[middle + (output.width / 2) * 4], 0)
-        XCTAssertGreaterThan((0..<output.width).filter { pixels[middle + $0 * 4] == 0 }.count, 400)
+        XCTAssertEqual(pixels[middle + (output.width / 2) * 4], 60)
+        XCTAssertGreaterThan((0..<output.width).filter { pixels[middle + $0 * 4] == 60 }.count, 400)
         XCTAssertEqual(pixels[0], 128)
     }
 
