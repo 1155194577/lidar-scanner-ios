@@ -109,6 +109,35 @@ final class SensorRecordingTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: destination.path))
     }
 
+    func testLaunchReconcilesOnlyAbandonedRecordingWork() throws {
+        let scans = try makeDirectory()
+        defer { try? FileManager.default.removeItem(at: scans) }
+        let incomplete = try RecordingArchive.makeWorkingDirectory(in: scans)
+        let finalized = try RecordingArchive.makeWorkingDirectory(in: scans)
+        let stagedZIP = incomplete.deletingLastPathComponent().appendingPathComponent(UUID().uuidString + ".zip")
+        let unrelated = scans.appendingPathComponent(".\(UUID().uuidString)", isDirectory: true)
+        let legacy = scans.appendingPathComponent(".\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: unrelated, withIntermediateDirectories: false)
+        try FileManager.default.createDirectory(at: legacy, withIntermediateDirectories: false)
+        let archive = scans.appendingPathComponent("Recording saved.zip")
+        let video = finalized.appendingPathComponent("video.mp4")
+        for file in [incomplete.appendingPathComponent("depth.raw"), stagedZIP, archive,
+                     finalized.appendingPathComponent("summary.json"), video,
+                     legacy.appendingPathComponent("metadata.jsonl"), legacy.appendingPathComponent("gps.jsonl")] {
+            try Data("fixture".utf8).write(to: file)
+        }
+
+        RecordingArchive.reconcileAbandonedWork(in: scans)
+
+        for removed in [incomplete, finalized, stagedZIP, legacy] {
+            XCTAssertFalse(FileManager.default.fileExists(atPath: removed.path))
+        }
+        let recovered = scans.appendingPathComponent("Recovered Recording \(finalized.lastPathComponent)", isDirectory: true)
+        XCTAssertEqual(try Data(contentsOf: recovered.appendingPathComponent("video.mp4")), Data("fixture".utf8))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: unrelated.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: archive.path))
+    }
+
     func testNewScanURLUsesRecordingPrefix() {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         let store = ScanStore(directory: directory)

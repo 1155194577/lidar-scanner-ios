@@ -171,6 +171,8 @@ struct RecordingDepth {
 
 /// Used on the recording I/O queue once capture starts.
 final class RecordingBundleWriter {
+    static let summaryFilename = "summary.json"
+
     private let directory: URL
     private let metadataURL: URL
     private var metadataFile: FileHandle?
@@ -250,7 +252,7 @@ final class RecordingBundleWriter {
             summary.startLocation = fixes.first
             summary.endLocation = fixes.last
         }
-        try encoder.encode(summary).write(to: directory.appendingPathComponent("summary.json"), options: .atomic)
+        try encoder.encode(summary).write(to: directory.appendingPathComponent(Self.summaryFilename), options: .atomic)
     }
 
     func close() {
@@ -309,6 +311,56 @@ final class RecordingBundleWriter {
 }
 
 enum RecordingArchive {
+    private static func stagingDirectory(in scans: URL) -> URL {
+        scans.appendingPathComponent(".recording-staging", isDirectory: true)
+    }
+
+    static func makeWorkingDirectory(in scans: URL) throws -> URL {
+        let files = FileManager.default
+        let staging = stagingDirectory(in: scans)
+        try files.createDirectory(at: staging, withIntermediateDirectories: true)
+        let directory = staging.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try files.createDirectory(at: directory, withIntermediateDirectories: false)
+        return directory
+    }
+
+    // Called only at app launch, before a capture or save can own a staged file.
+    static func reconcileAbandonedWork(in scans: URL) {
+        let files = FileManager.default
+        let keys: Set<URLResourceKey> = [.isDirectoryKey, .isRegularFileKey]
+        let staging = stagingDirectory(in: scans)
+        let staged = (try? files.contentsOfDirectory(at: staging, includingPropertiesForKeys: Array(keys))) ?? []
+        let legacy = (try? files.contentsOfDirectory(at: scans, includingPropertiesForKeys: Array(keys))) ?? []
+        for entry in staged {
+            guard let values = try? entry.resourceValues(forKeys: keys) else { continue }
+            if values.isDirectory == true, let id = UUID(uuidString: entry.lastPathComponent) {
+                reconcileCapture(entry, id: id, in: scans)
+            } else if values.isRegularFile == true, entry.pathExtension == "zip",
+                      UUID(uuidString: entry.deletingPathExtension().lastPathComponent) != nil {
+                try? files.removeItem(at: entry)
+            }
+        }
+        for entry in legacy where entry.lastPathComponent.hasPrefix(".") {
+            guard let id = UUID(uuidString: String(entry.lastPathComponent.dropFirst())),
+                  (try? entry.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true,
+                  files.fileExists(atPath: entry.appendingPathComponent("metadata.jsonl").path),
+                  files.fileExists(atPath: entry.appendingPathComponent("gps.jsonl").path) else { continue }
+            reconcileCapture(entry, id: id, in: scans)
+        }
+    }
+
+    private static func reconcileCapture(_ directory: URL, id: UUID, in scans: URL) {
+        let files = FileManager.default
+        guard let names = try? files.contentsOfDirectory(atPath: directory.path) else { return }
+        // Finalization writes the summary atomically, after closing all the streams.
+        if names.contains(RecordingBundleWriter.summaryFilename) {
+            let recovery = scans.appendingPathComponent("Recovered Recording \(id.uuidString)", isDirectory: true)
+            try? files.moveItem(at: directory, to: recovery)
+        } else {
+            try? files.removeItem(at: directory)
+        }
+    }
+
     struct ZIPFailure: LocalizedError {
         let underlying: Error
         let recoveryDirectory: URL
@@ -336,8 +388,8 @@ enum RecordingArchive {
 /// (video, depth, metadata, GPS log) is one shareable file in My Scans.
 enum RecordingZip {
     static func zip(directory: URL, to destination: URL) throws {
-        let staging = destination.deletingLastPathComponent()
-            .appendingPathComponent(".\(UUID().uuidString).zip")
+        let staging = directory.deletingLastPathComponent()
+            .appendingPathComponent("\(UUID().uuidString).zip")
         defer { try? FileManager.default.removeItem(at: staging) }
         let coordinator = NSFileCoordinator()
         var coordinationError: NSError?

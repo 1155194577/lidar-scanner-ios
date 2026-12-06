@@ -177,10 +177,8 @@ final class SensorRecordingSession: NSObject, ObservableObject, ARSessionDelegat
 
     func startRecording() {
         guard view != nil, phase == .idle else { return }
-        let directory = store.directory
-            .appendingPathComponent(".\(UUID().uuidString)", isDirectory: true)
         do {
-            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+            let directory = try RecordingArchive.makeWorkingDirectory(in: store.directory)
             self.directory = directory
             bundleWriter = try RecordingBundleWriter(directory: directory)
         } catch {
