@@ -5,11 +5,12 @@ import UIKit
 struct ScansListView: View {
     private enum ExportRequest: Equatable {
         case stl(ScanFile)
+        case filledSTL(ScanFile)
         case pointCloud(ScanFile, PointCloudFormat)
 
         var title: String {
             switch self {
-            case .stl: return "STL"
+            case .stl, .filledSTL: return "STL"
             case .pointCloud(_, let format): return format.title
             }
         }
@@ -132,6 +133,11 @@ struct ScansListView: View {
                     } label: {
                         Label("Export as STL", systemImage: "square.and.arrow.down")
                     }
+                    Button {
+                        pendingExport = .filledSTL(scan)
+                    } label: {
+                        Label("Export as STL (Fill Holes)", systemImage: "arrow.down.to.line.compact")
+                    }
                     Menu {
                         ForEach(PointCloudFormat.allCases, id: \.self) { format in
                             Button(format.title) { pendingExport = .pointCloud(scan, format) }
@@ -187,6 +193,10 @@ struct ScansListView: View {
             switch request {
             case .stl(let scan):
                 let file = try await STLExporter.export(scan.url)
+                try Task.checkCancellation()
+                stlFile = file
+            case .filledSTL(let scan):
+                let file = try await MeshHoleFiller.exportFilledSTL(from: scan.url)
                 try Task.checkCancellation()
                 stlFile = file
             case .pointCloud(let scan, let format):
@@ -357,7 +367,7 @@ private struct ScanDetailView: View {
     }
 }
 
-private struct STLDocumentPicker: UIViewControllerRepresentable {
+struct STLDocumentPicker: UIViewControllerRepresentable {
     let file: STLFile
     let onDismiss: () -> Void
 
