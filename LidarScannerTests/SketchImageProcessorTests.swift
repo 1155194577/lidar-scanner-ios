@@ -117,6 +117,19 @@ final class SketchImageProcessorTests: XCTestCase {
         }
     }
 
+    func testInkMatchingTheGreyFrameIsStillVisible() throws {
+        let drawing = try png(paper: 255, ink: [
+            (yRange: 40...80, xRange: 45...100, value: UInt8(128))
+        ])
+        let output = try SketchImageProcessor.process(drawing)
+        let pixels = try XCTUnwrap(output.dataProvider?.data) as Data
+        let centre = (output.height / 2) * output.bytesPerRow + (output.width / 2) * 4
+        XCTAssertEqual(pixels[0], 128)
+        XCTAssertLessThanOrEqual(pixels[centre], 104)
+        XCTAssertEqual(pixels[centre], pixels[centre + 1])
+        XCTAssertEqual(pixels[centre], pixels[centre + 2])
+    }
+
     func testUniformDarkPhotoThrowsNoDrawing() throws {
         let data = try png(paper: 20, ink: [])
         XCTAssertThrowsError(try SketchImageProcessor.process(data)) { error in

@@ -8,6 +8,8 @@ import Vision
 /// framed like `OnDeviceTripoSR.preprocess` produces (centred at 85 % of a 512 x 512 frame, on 50 % grey).
 enum SketchImageProcessor {
     typealias GrayImage = (values: [UInt8], width: Int, height: Int)
+    private static let background: UInt8 = 128
+    private static let inkContrast = 24
 
     enum Failure: LocalizedError {
         case unreadablePhoto, noDrawing
@@ -381,7 +383,7 @@ enum SketchImageProcessor {
         let side = max(inkBox.width, inkBox.height) / ratio
         let step = side / CGFloat(size)
 
-        var rgba = [UInt8](repeating: 128, count: size * size * 4)
+        var rgba = [UInt8](repeating: background, count: size * size * 4)
         for index in stride(from: 3, to: rgba.count, by: 4) { rgba[index] = 255 }
         // Preserve ink if any source pixel in the output pixel's footprint belongs to a stroke.
         func footprints(origin: CGFloat, lower: Int, upper: Int) -> [Range<Int>] {
@@ -408,7 +410,17 @@ enum SketchImageProcessor {
                 }
                 if let ink {
                     let offset = (y * size + x) * 4
-                    for channel in 0..<3 { rgba[offset + channel] = rgb[ink * 4 + channel] }
+                    let source = ink * 4
+                    let r = Int(rgb[source]), g = Int(rgb[source + 1]), b = Int(rgb[source + 2])
+                    let grey = Int(background)
+                    if max(abs(r - grey), abs(g - grey), abs(b - grey)) < inkContrast {
+                        let scale = Float(grey - inkContrast) / Float(max(r, g, b))
+                        for channel in 0..<3 {
+                            rgba[offset + channel] = UInt8((Float(rgb[source + channel]) * scale).rounded())
+                        }
+                    } else {
+                        for channel in 0..<3 { rgba[offset + channel] = rgb[source + channel] }
+                    }
                 }
             }
         }
