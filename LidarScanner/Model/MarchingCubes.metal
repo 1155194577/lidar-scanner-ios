@@ -81,6 +81,12 @@ kernel void marchingCubesFill(device const float *values [[buffer(0)]],
         uint edge = triangleTable[caseIndex * 15 + t];
         uint3 pa = cell + cornerOffset(edgeCorners[edge * 2]);
         uint3 pb = cell + cornerOffset(edgeCorners[edge * 2 + 1]);
+        // Canonicalize edge direction so neighboring cells interpolate shared edges identically.
+        if (any(pa > pb)) {
+            uint3 tmp = pa;
+            pa = pb;
+            pb = tmp;
+        }
         float va = values[valueIndex(pa, n)], vb = values[valueIndex(pb, n)];
         float fraction = va == vb ? 0.5f : (isovalue - va) / (vb - va);
         float3 point = float3(pa) + (float3(pb) - float3(pa)) * fraction;
