@@ -203,7 +203,7 @@ enum MeshHoleFiller {
     /// Loads a saved scan, fills its boundary loops and writes the result as an STL
     /// (millimetres, Z-up), ready for a slicer. The original USDZ is not modified.
     @MainActor
-    static func exportFilledSTL(from source: URL) async throws -> STLFile {
+    static func exportFilledSTL(from source: URL, onWorkerStart: (@MainActor @Sendable () async -> Void)? = nil) async throws -> STLFile {
         let root = try await STLExporter.loadModel(at: source)
         var parts: [STLExporter.MeshPart] = []
         STLExporter.collectParts(from: root, into: &parts)
@@ -212,6 +212,7 @@ enum MeshHoleFiller {
         let meshParts = parts
         let filename = source.deletingPathExtension().lastPathComponent + " (filled).stl"
         let worker = Task.detached(priority: .userInitiated) {
+            if let onWorkerStart { await onWorkerStart() }
             var positions: [SIMD3<Float>] = []
             var triangles: [(Int, Int, Int)] = []
             for part in meshParts {

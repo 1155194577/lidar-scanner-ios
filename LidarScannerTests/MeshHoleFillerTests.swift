@@ -130,10 +130,22 @@ final class MeshHoleFillerTests: XCTestCase {
 
     func testExportFilledSTLThrowsWhenCancelled() async throws {
         let source = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "OpenBox", withExtension: "usdz"))
+        let (started, signalStarted) = AsyncStream<Void>.makeStream()
+        let (release, resumeWorker) = AsyncStream<Void>.makeStream()
         let export = Task {
-            withUnsafeCurrentTask { $0?.cancel() }
-            return try await MeshHoleFiller.exportFilledSTL(from: source)
+            defer { signalStarted.finish() }
+            return try await MeshHoleFiller.exportFilledSTL(from: source) {
+                signalStarted.yield(())
+                var gate = release.makeAsyncIterator()
+                _ = await gate.next()
+            }
         }
+        var workerStarted = started.makeAsyncIterator()
+        let signal = await workerStarted.next()
+        XCTAssertNotNil(signal, "Export finished before the worker started")
+        export.cancel()
+        resumeWorker.finish()
+
         do {
             _ = try await export.value
             XCTFail("Cancelled export returned an STL file")
