@@ -169,7 +169,7 @@ final class SketchImageProcessorTests: XCTestCase {
         let output = try SketchImageProcessor.process(data)
         let pixels = try XCTUnwrap(output.dataProvider?.data) as Data
         let middle = (output.height / 2) * output.bytesPerRow
-        XCTAssertGreaterThan((0..<output.width).filter { pixels[middle + $0 * 4] == 0 }.count, 400)
+        XCTAssertGreaterThan((0..<output.width).filter { pixels[middle + $0 * 4] == 205 }.count, 400)
         XCTAssertEqual(pixels[0], 128)
     }
 
@@ -185,8 +185,8 @@ final class SketchImageProcessorTests: XCTestCase {
         let output = try SketchImageProcessor.process(data)
         let pixels = try XCTUnwrap(output.dataProvider?.data) as Data
         let middle = (output.height / 2) * output.bytesPerRow
-        XCTAssertEqual(pixels[middle + (output.width / 2) * 4], 0)
-        XCTAssertGreaterThan((0..<output.width).filter { pixels[middle + $0 * 4] == 0 }.count, 400)
+        XCTAssertEqual(pixels[middle + (output.width / 2) * 4], 60)
+        XCTAssertGreaterThan((0..<output.width).filter { pixels[middle + $0 * 4] == 60 }.count, 400)
         XCTAssertEqual(pixels[0], 128)
     }
 
