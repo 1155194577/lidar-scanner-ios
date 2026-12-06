@@ -152,6 +152,8 @@ final class SensorRecordingSession: NSObject, ObservableObject, ARSessionDelegat
     private var startUnixTime = 0.0
     private var firstFrameUnixTime = 0.0
     private var publishedFrames = -30
+    private var sessionInterrupted = false
+    private var poseSegments = RecordingPoseSegments()
 
     init(store: ScanStore) {
         self.store = store
@@ -287,6 +289,21 @@ final class SensorRecordingSession: NSObject, ObservableObject, ARSessionDelegat
         MainActor.assumeIsolated { handle(frame) }
     }
 
+    nonisolated func sessionWasInterrupted(_ session: ARSession) {
+        MainActor.assumeIsolated {
+            guard view?.session === session else { return }
+            sessionInterrupted = true
+            if phase == .recording { poseSegments.markInterruption() }
+        }
+    }
+
+    nonisolated func sessionInterruptionEnded(_ session: ARSession) {
+        MainActor.assumeIsolated {
+            guard view?.session === session else { return }
+            sessionInterrupted = false
+        }
+    }
+
     nonisolated func session(_ session: ARSession, didFailWithError error: Error) {
         MainActor.assumeIsolated {
             guard view?.session === session, phase != .saving else { return }
@@ -295,7 +312,11 @@ final class SensorRecordingSession: NSObject, ObservableObject, ARSessionDelegat
     }
 
     private func handle(_ frame: ARFrame) {
-        guard phase == .recording, let bundleWriter else { return }
+        guard phase == .recording, !sessionInterrupted, let bundleWriter else { return }
+        let tracking = frame.camera.trackingState
+        let isRelocalizing: Bool
+        if case .limited(.relocalizing) = tracking { isRelocalizing = true } else { isRelocalizing = false }
+        let poseSegment = poseSegments.segmentForFrame(isRelocalizing: isRelocalizing)
         let frameSlots = self.frameSlots
         guard frameSlots.wait(timeout: .now()) == .success else {
             droppedFrames += 1
@@ -348,12 +369,12 @@ final class SensorRecordingSession: NSObject, ObservableObject, ARSessionDelegat
             intrinsics: CameraIntrinsics(fx: Double(k[0][0]), fy: Double(k[1][1]), cx: Double(k[2][0]), cy: Double(k[2][1]),
                                          width: Int(resolution.width), height: Int(resolution.height)),
             imageOrientation: Self.exifOrientation,
-            trackingState: Self.describe(frame.camera.trackingState),
+            trackingState: Self.describe(tracking),
             worldMapping: Self.describe(frame.worldMappingStatus),
             exposureDurationSeconds: frame.camera.exposureDuration,
             exposureOffset: frame.camera.exposureOffset,
             depthOffset: 0, depthBytes: 0, depthConfidenceBytes: 0,
-            gps: nil, videoFrameWritten: appended)
+            gps: nil, videoFrameWritten: appended, poseSegment: poseSegment)
 
         frameCount += 1
         if frameCount - publishedFrames >= 30 {

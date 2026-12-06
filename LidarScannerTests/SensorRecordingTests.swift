@@ -13,10 +13,20 @@ final class SensorRecordingTests: XCTestCase {
                                 depthOffset: 24, depthBytes: 256, depthConfidenceBytes: 64,
                                 gps: SensorLocation(unixTime: 1_770_000_001, latitude: 22.3, longitude: 114.2,
                                                     horizontalAccuracy: 5, altitude: 10, verticalAccuracy: 3,
-                                                    speed: 1.2, course: 90))
+                                                    speed: 1.2, course: 90), poseSegment: 2)
         let data = try JSONEncoder().encode(frame)
         let decoded = try JSONDecoder().decode(SensorFrame.self, from: data)
         XCTAssertEqual(decoded, frame)
+    }
+
+    func testPoseSegmentsSplitAtInterruptionAndRelocalization() {
+        var segments = RecordingPoseSegments()
+        XCTAssertEqual(segments.segmentForFrame(isRelocalizing: false), 0)
+        segments.markInterruption()
+        XCTAssertEqual(segments.segmentForFrame(isRelocalizing: false), 1)
+        XCTAssertEqual(segments.segmentForFrame(isRelocalizing: true), 2)
+        XCTAssertEqual(segments.segmentForFrame(isRelocalizing: true), 2)
+        XCTAssertEqual(segments.segmentForFrame(isRelocalizing: false), 3)
     }
 
     func testDepthWriterHeaderAndFrames() throws {

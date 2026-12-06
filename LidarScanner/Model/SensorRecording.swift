@@ -29,6 +29,25 @@ struct SensorFrame: Codable, Equatable {
     var gps: SensorLocation?
     /// Whether this frame was also accepted by the video encoder.
     var videoFrameWritten = true
+    /// Camera poses should only be compared within the same segment.
+    var poseSegment = 0
+}
+
+struct RecordingPoseSegments {
+    private var segment = 0
+    private var interrupted = false
+    private var previousRelocalizing: Bool?
+
+    mutating func markInterruption() { interrupted = true }
+
+    mutating func segmentForFrame(isRelocalizing: Bool) -> Int {
+        if interrupted || previousRelocalizing.map({ $0 != isRelocalizing }) == true {
+            segment += 1
+        }
+        interrupted = false
+        previousRelocalizing = isRelocalizing
+        return segment
+    }
 }
 
 /// One GPS fix, written as a line of `gps.jsonl` and embedded into nearby frames.
