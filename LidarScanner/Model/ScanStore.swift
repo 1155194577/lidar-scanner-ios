@@ -89,11 +89,12 @@ final class ScanStore: ObservableObject {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = "yyyy-MM-dd HH.mm.ss"
-        return uniqueURL(in: directory, name: "\(kind.rawValue) \(formatter.string(from: date))", extension: "usdz")
+        return uniqueURL(in: directory, name: "\(kind.rawValue) \(formatter.string(from: date))",
+                         extension: kind == .record ? "zip" : "usdz")
     }
 
     func savePrintedSTL(_ source: URL, for scan: ScanFile) throws {
-        guard scans.contains(where: { $0.id == scan.id && !$0.kind.isStandalonePrint }),
+        guard scans.contains(where: { $0.id == scan.id && !$0.kind.isStandalonePrint && $0.kind != .record }),
               fileManager.fileExists(atPath: scan.url.path) else {
             throw CocoaError(.fileNoSuchFile)
         }
@@ -143,6 +144,10 @@ final class ScanStore: ObservableObject {
     }
 
     private func removeFiles(for scan: ScanFile) throws {
+        if scan.kind == .record {
+            try fileManager.removeItem(at: scan.url)
+            return
+        }
         let isStandalone = scan.kind.isStandalonePrint
         if !isStandalone,
            let capture = PointCloudWriter.captureURL(for: scan.url),
@@ -188,7 +193,8 @@ final class ScanStore: ObservableObject {
     nonisolated static func kind(forFileName name: String) -> ScanKind {
         if name.hasPrefix(ScanKind.room.rawValue + " ") { return .room }
         if name.hasPrefix(ScanKind.space.rawValue + " ") { return .space }
-        if name.hasPrefix(ScanKind.record.rawValue + " ") { return .record }
+        if name.hasPrefix(ScanKind.record.rawValue + " "),
+           (name as NSString).pathExtension.lowercased() == "zip" { return .record }
         return .object
     }
 

@@ -1,7 +1,6 @@
-import AVFoundation
+import Combine
 import CoreLocation
 import Foundation
-import simd
 
 /// One line of `metadata.jsonl`: everything the sensors said about a single captured frame.
 /// ARKit runs in sensor orientation (landscape), like every other capture mode here; the
@@ -28,6 +27,8 @@ struct SensorFrame: Codable, Equatable {
     var depthConfidenceBytes: Int
     /// Nearest GPS fix at capture time; nil while location is unavailable.
     var gps: SensorLocation?
+    /// Whether this frame was also accepted by the video encoder.
+    var videoFrameWritten = true
 }
 
 /// One GPS fix, written as a line of `gps.jsonl` and embedded into nearby frames.
@@ -67,6 +68,7 @@ struct RecordingSummary: Codable {
     var endedUnixTime: Double
     var frameCount: Int
     var droppedFrames: Int
+    var droppedCaptureFrames: Int
     var videoCodec: String
     var videoWidth: Int
     var videoHeight: Int
@@ -95,8 +97,7 @@ final class DepthRecordingWriter {
     init(url: URL, width: Int, height: Int) throws {
         self.width = width
         self.height = height
-        FileManager.default.createFile(atPath: url.path, contents: nil)
-        file = try FileHandle(forWritingTo: url)
+        file = try openRecordingFile(at: url)
         var header = Data(Self.magic.utf8)
         header.append(contentsOf: withUnsafeBytes(of: UInt32(width).littleEndian) { Data($0) })
         header.append(contentsOf: withUnsafeBytes(of: UInt32(height).littleEndian) { Data($0) })
@@ -105,13 +106,14 @@ final class DepthRecordingWriter {
 
     /// Writes one frame and returns the byte range to record in `SensorFrame`.
     func append(depth: [Float32], confidence: [UInt8]?) throws -> (offset: Int, depthBytes: Int, confidenceBytes: Int) {
-        precondition(depth.count == width * height)
-        let offset = Int(file.offsetInFile)
+        guard depth.count == width * height, confidence == nil || confidence?.count == depth.count else {
+            throw RecordingFileError.invalidDepth
+        }
+        let offset = Int(try file.offset())
         try file.write(contentsOf: depth.withUnsafeBufferPointer { Data(buffer: $0) })
         let depthBytes = depth.count * MemoryLayout<Float32>.size
         var confidenceBytes = 0
         if let confidence {
-            precondition(confidence.count == width * height)
             try file.write(contentsOf: confidence.withUnsafeBufferPointer { Data(buffer: $0) })
             confidenceBytes = confidence.count
         }
@@ -122,30 +124,198 @@ final class DepthRecordingWriter {
     func finalize() throws { try file.close() }
 }
 
+enum RecordingFileError: LocalizedError {
+    case invalidDepth
+    case incompleteMetadata
+    case missingOutput(String)
+
+    var errorDescription: String? {
+        switch self {
+        case .invalidDepth: return "The LiDAR depth dimensions changed or did not match the frame."
+        case .incompleteMetadata: return "The recording's frame metadata is incomplete."
+        case .missingOutput(let file): return "The recording did not produce \(file)."
+        }
+    }
+}
+
+private func openRecordingFile(at url: URL) throws -> FileHandle {
+    try Data().write(to: url, options: .withoutOverwriting)
+    return try FileHandle(forWritingTo: url)
+}
+
+struct RecordingDepth {
+    let values: [Float32]
+    let confidence: [UInt8]?
+    let width: Int
+    let height: Int
+}
+
+/// Used on the recording I/O queue once capture starts.
+final class RecordingBundleWriter {
+    private let directory: URL
+    private let metadataURL: URL
+    private var metadataFile: FileHandle?
+    private var gpsFile: FileHandle?
+    private var depthWriter: DepthRecordingWriter?
+    private let encoder = JSONEncoder()
+    private var firstError: Error?
+    private var frameCount = 0
+    private var fixes: [SensorLocation] = []
+
+    init(directory: URL) throws {
+        self.directory = directory
+        metadataURL = directory.appendingPathComponent("metadata.jsonl")
+        metadataFile = try openRecordingFile(at: metadataURL)
+        gpsFile = try openRecordingFile(at: directory.appendingPathComponent("gps.jsonl"))
+    }
+
+    func write(_ sensorFrame: SensorFrame, depth: RecordingDepth?) {
+        guard firstError == nil else { return }
+        do {
+            var frame = sensorFrame
+            if let depth {
+                let writer = try depthWriter ?? DepthRecordingWriter(url: directory.appendingPathComponent("depth.raw"),
+                                                                    width: depth.width, height: depth.height)
+                depthWriter = writer
+                guard writer.width == depth.width, writer.height == depth.height else {
+                    throw RecordingFileError.invalidDepth
+                }
+                let range = try writer.append(depth: depth.values, confidence: depth.confidence)
+                frame.depthOffset = range.offset
+                frame.depthBytes = range.depthBytes
+                frame.depthConfidenceBytes = range.confidenceBytes
+            }
+            guard let metadataFile else { throw RecordingFileError.missingOutput("metadata.jsonl") }
+            try writeLine(frame, to: metadataFile)
+            frameCount += 1
+        } catch {
+            firstError = error
+        }
+    }
+
+    func writeLocations(_ locations: [SensorLocation], in window: ClosedRange<Double>) {
+        guard firstError == nil else { return }
+        do {
+            guard let gpsFile else { throw RecordingFileError.missingOutput("gps.jsonl") }
+            for fix in locations where fix.horizontalAccuracy >= 0 && window.contains(fix.unixTime) {
+                try writeLine(fix, to: gpsFile)
+                fixes.append(fix)
+            }
+        } catch {
+            firstError = error
+        }
+    }
+
+    func finalize(_ baseSummary: RecordingSummary) throws {
+        if let firstError { throw firstError }
+        guard frameCount > 0, frameCount == baseSummary.frameCount else { throw RecordingFileError.incompleteMetadata }
+        guard let depthWriter, depthWriter.frameCount > 0 else { throw RecordingFileError.missingOutput("LiDAR depth") }
+        let video = directory.appendingPathComponent("video.mp4")
+        guard let bytes = try? video.resourceValues(forKeys: [.fileSizeKey]).fileSize, bytes > 0 else {
+            throw RecordingFileError.missingOutput("video.mp4")
+        }
+
+        try depthWriter.finalize()
+        self.depthWriter = nil
+        try metadataFile?.close()
+        metadataFile = nil
+        try gpsFile?.close()
+        gpsFile = nil
+
+        var summary = baseSummary
+        summary.depthWidth = depthWriter.width
+        summary.depthHeight = depthWriter.height
+        if !fixes.isEmpty {
+            fixes.sort { $0.unixTime < $1.unixTime }
+            try alignMetadata()
+            summary.startLocation = fixes.first
+            summary.endLocation = fixes.last
+        }
+        try encoder.encode(summary).write(to: directory.appendingPathComponent("summary.json"), options: .atomic)
+    }
+
+    func close() {
+        try? depthWriter?.finalize()
+        depthWriter = nil
+        try? metadataFile?.close()
+        metadataFile = nil
+        try? gpsFile?.close()
+        gpsFile = nil
+    }
+
+    private func writeLine<T: Encodable>(_ value: T, to file: FileHandle) throws {
+        var data = try encoder.encode(value)
+        data.append(0x0a)
+        try file.write(contentsOf: data)
+    }
+
+    private func alignMetadata() throws {
+        let alignedURL = directory.appendingPathComponent("aligned.jsonl")
+        let output = try openRecordingFile(at: alignedURL)
+        let input = try FileHandle(forReadingFrom: metadataURL)
+
+        let decoder = JSONDecoder()
+        var pending = Data()
+        while let chunk = try input.read(upToCount: 64 * 1024), !chunk.isEmpty {
+            pending.append(chunk)
+            var start = pending.startIndex
+            while let end = pending[start...].firstIndex(of: 0x0a) {
+                var frame = try decoder.decode(SensorFrame.self, from: pending[start..<end])
+                frame.gps = nearestLocation(to: frame.unixTime)
+                try writeLine(frame, to: output)
+                start = pending.index(after: end)
+            }
+            pending.removeSubrange(..<start)
+        }
+        guard pending.isEmpty else { throw RecordingFileError.incompleteMetadata }
+        try output.close()
+        try input.close()
+        try FileManager.default.removeItem(at: metadataURL)
+        try FileManager.default.moveItem(at: alignedURL, to: metadataURL)
+    }
+
+    private func nearestLocation(to time: Double) -> SensorLocation? {
+        var lower = 0
+        var upper = fixes.count
+        while lower < upper {
+            let midpoint = lower + (upper - lower) / 2
+            if fixes[midpoint].unixTime < time { lower = midpoint + 1 } else { upper = midpoint }
+        }
+        if lower == 0 { return fixes.first }
+        if lower == fixes.count { return fixes.last }
+        let before = fixes[lower - 1]
+        let after = fixes[lower]
+        return time - before.unixTime <= after.unixTime - time ? before : after
+    }
+}
+
 /// Zips a recording directory with the system's coordinated-copy zip support, so the bundle
 /// (video, depth, metadata, GPS log) is one shareable file in My Scans.
 enum RecordingZip {
     static func zip(directory: URL, to destination: URL) throws {
-        try? FileManager.default.removeItem(at: destination)
+        let staging = destination.deletingLastPathComponent()
+            .appendingPathComponent(".\(UUID().uuidString).zip")
+        defer { try? FileManager.default.removeItem(at: staging) }
         let coordinator = NSFileCoordinator()
         var coordinationError: NSError?
         var copyError: Error?
         coordinator.coordinate(readingItemAt: directory, options: .forUploading,
-                               writingItemAt: destination, options: [], error: &coordinationError) { zipped, output in
+                               writingItemAt: staging, options: [], error: &coordinationError) { zipped, output in
             do { try FileManager.default.copyItem(at: zipped, to: output) } catch { copyError = error }
         }
         if let coordinationError { throw coordinationError }
         if let copyError { throw copyError }
+        try FileManager.default.moveItem(at: staging, to: destination)
     }
 }
 
-/// GPS fixes for a recording, logged to `gps.jsonl` one JSON object per line.
+@MainActor
 final class LocationRecorder: NSObject, ObservableObject, CLLocationManagerDelegate {
     @Published private(set) var location: CLLocation?
     @Published private(set) var isDenied = false
     private let manager = CLLocationManager()
-    private var file: FileHandle?
-    private let encoder = JSONEncoder()
+    var onLocations: (([SensorLocation]) -> Void)?
+    private var isRecording = false
 
     override init() {
         super.init()
@@ -153,29 +323,29 @@ final class LocationRecorder: NSObject, ObservableObject, CLLocationManagerDeleg
         manager.desiredAccuracy = kCLLocationAccuracyBest
     }
 
-    var isAvailable: Bool { location != nil && !isDenied }
-
-    func start(logTo url: URL) {
-        FileManager.default.createFile(atPath: url.path, contents: nil)
-        file = try? FileHandle(forWritingTo: url)
+    func start() {
+        isRecording = true
         manager.requestWhenInUseAuthorization()
         manager.startUpdatingLocation()
     }
 
     func stop() {
+        isRecording = false
         manager.stopUpdatingLocation()
-        try? file?.close()
-        file = nil
     }
 
-    func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
-        guard let location = locations.last, location.horizontalAccuracy >= 0 else { return }
-        self.location = location
-        guard let file, let line = try? encoder.encode(SensorLocation(location: location)) else { return }
-        try? file.write(contentsOf: line + Data("\n".utf8))
+    nonisolated func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
+        MainActor.assumeIsolated {
+            guard isRecording else { return }
+            let valid = locations.filter { $0.horizontalAccuracy >= 0 }
+            if let latest = valid.last { location = latest }
+            onLocations?(valid.map(SensorLocation.init(location:)))
+        }
     }
 
-    func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
-        isDenied = manager.authorizationStatus == .denied || manager.authorizationStatus == .restricted
+    nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+        MainActor.assumeIsolated {
+            isDenied = manager.authorizationStatus == .denied || manager.authorizationStatus == .restricted
+        }
     }
 }

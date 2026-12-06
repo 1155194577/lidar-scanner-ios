@@ -51,6 +51,8 @@ final class SensorRecordingTests: XCTestCase {
         let data = try Data(contentsOf: destination)
         XCTAssertGreaterThan(data.count, 0)
         XCTAssertEqual([UInt8](data.prefix(2)), [0x50, 0x4B], "a zip archive starts with PK")
+        XCTAssertThrowsError(try RecordingZip.zip(directory: directory, to: destination))
+        XCTAssertEqual(try Data(contentsOf: destination), data)
         try? FileManager.default.removeItem(at: directory)
         try? FileManager.default.removeItem(at: destination)
     }
@@ -58,7 +60,7 @@ final class SensorRecordingTests: XCTestCase {
     func testRecordingZipListsInMyScans() {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         let store = ScanStore(directory: directory)
-        try? Data("zip".utf8).write(to: store.newScanURL(kind: .record).appendingPathExtension("zip"))
+        try? Data("zip".utf8).write(to: store.newScanURL(kind: .record))
         store.reload()
         XCTAssertEqual(store.scans(of: .record).count, 1)
         XCTAssertEqual(store.scans(of: .record).first?.url.pathExtension.lowercased(), "zip")
@@ -69,6 +71,105 @@ final class SensorRecordingTests: XCTestCase {
         let store = ScanStore(directory: directory)
         let url = store.newScanURL(kind: .record)
         XCTAssertTrue(url.lastPathComponent.hasPrefix("Recording "))
+    }
+
+    func testRecordingURLsAreUniqueZIPsAndDeletionLeavesOtherFiles() throws {
+        let directory = try makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = ScanStore(directory: directory)
+        let date = Date(timeIntervalSince1970: 1_770_000_000)
+        let zip = store.newScanURL(kind: .record, date: date)
+        let base = zip.deletingPathExtension()
+        let model = base.appendingPathExtension("usdz")
+        let stl = base.appendingPathExtension("stl")
+        let gcode = base.appendingPathExtension("gcode")
+        for file in [zip, model, stl, gcode] { try Data("fixture".utf8).write(to: file) }
+        let next = store.newScanURL(kind: .record, date: date)
+        XCTAssertEqual(zip.pathExtension, "zip")
+        XCTAssertEqual(next.pathExtension, "zip")
+        XCTAssertNotEqual(next, zip)
+        store.reload()
+        XCTAssertEqual(store.scans(of: .object).first?.url, model)
+        try store.delete(XCTUnwrap(store.scans(of: .record).first))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: zip.path))
+        for file in [model, stl, gcode] {
+            XCTAssertTrue(FileManager.default.fileExists(atPath: file.path))
+        }
+    }
+
+    func testBundleAlignsEveryFrameWithNearestInWindowFix() throws {
+        let directory = try makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let writer = try RecordingBundleWriter(directory: directory)
+        try Data("video".utf8).write(to: directory.appendingPathComponent("video.mp4"))
+
+        let window = 100.0...140.0
+        writer.writeLocations([fix(99), fix(130), fix(110)], in: window)
+        writer.writeLocations([fix(115, accuracy: -1), fix(141)], in: window)
+        let times: [Double] = [101, 110, 120, 126, 139]
+        let depth = RecordingDepth(values: [1.5], confidence: [2], width: 1, height: 1)
+        for index in 0..<300 {
+            writer.write(frame(times[index % times.count], videoFrameWritten: index != 3), depth: depth)
+        }
+        try writer.finalize(summary(frameCount: 300))
+
+        let locations: [SensorLocation] = try readLines("gps.jsonl", from: directory)
+        XCTAssertEqual(locations.map(\.unixTime), [130, 110])
+        let frames: [SensorFrame] = try readLines("metadata.jsonl", from: directory)
+        XCTAssertEqual(frames.count, 300)
+        let expected: [Double] = [110, 110, 110, 130, 130]
+        XCTAssertEqual(frames.map { $0.gps?.unixTime }, (0..<300).map { expected[$0 % expected.count] })
+        XCTAssertFalse(frames[3].videoFrameWritten)
+        XCTAssertEqual(frames.last?.depthOffset, 16 + 299 * 5)
+        let savedSummary = try JSONDecoder().decode(RecordingSummary.self,
+                                                   from: Data(contentsOf: directory.appendingPathComponent("summary.json")))
+        XCTAssertEqual(savedSummary.startLocation?.unixTime, 110)
+        XCTAssertEqual(savedSummary.endLocation?.unixTime, 130)
+        XCTAssertEqual(savedSummary.depthWidth, 1)
+    }
+
+    func testBundleDoesNotFinalizeWithoutVideoOrDepth() throws {
+        let directory = try makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let writer = try RecordingBundleWriter(directory: directory)
+        defer { writer.close() }
+        writer.write(frame(101), depth: nil)
+        XCTAssertThrowsError(try writer.finalize(summary(frameCount: 1))) {
+            guard case RecordingFileError.missingOutput("LiDAR depth") = $0 else {
+                return XCTFail("Unexpected error: \($0)")
+            }
+        }
+        writer.write(frame(102), depth: RecordingDepth(values: [1], confidence: nil, width: 1, height: 1))
+        XCTAssertThrowsError(try writer.finalize(summary(frameCount: 2))) {
+            guard case RecordingFileError.missingOutput("video.mp4") = $0 else {
+                return XCTFail("Unexpected error: \($0)")
+            }
+        }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: directory.appendingPathComponent("summary.json").path))
+    }
+
+    func testBundleDoesNotSwallowMetadataEncodingFailure() throws {
+        let directory = try makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let writer = try RecordingBundleWriter(directory: directory)
+        defer { writer.close() }
+        writer.write(frame(.nan), depth: nil)
+        XCTAssertThrowsError(try writer.finalize(summary(frameCount: 1))) {
+            XCTAssertTrue($0 is EncodingError)
+        }
+    }
+
+    func testBundleFinalizesWithoutGPSPermissionOrFixes() throws {
+        let directory = try makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let writer = try RecordingBundleWriter(directory: directory)
+        try Data("video".utf8).write(to: directory.appendingPathComponent("video.mp4"))
+        writer.write(frame(101), depth: RecordingDepth(values: [1], confidence: nil, width: 1, height: 1))
+        try writer.finalize(summary(frameCount: 1))
+        XCTAssertTrue(try Data(contentsOf: directory.appendingPathComponent("gps.jsonl")).isEmpty)
+        let frames: [SensorFrame] = try readLines("metadata.jsonl", from: directory)
+        XCTAssertEqual(frames.count, 1)
+        XCTAssertNil(frames.first?.gps)
     }
 
     func testLocationSummaryFormatsAccuracy() {
@@ -88,5 +189,36 @@ final class SensorRecordingTests: XCTestCase {
         XCTAssertEqual(location.longitude, 114.3, accuracy: 1e-9)
         XCTAssertEqual(location.horizontalAccuracy, 8)
         XCTAssertEqual(location.unixTime, 1_770_000_002, accuracy: 0.001)
+    }
+
+    private func makeDirectory() throws -> URL {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+        return directory
+    }
+
+    private func fix(_ time: Double, accuracy: Double = 5) -> SensorLocation {
+        SensorLocation(unixTime: time, latitude: 22, longitude: 114, horizontalAccuracy: accuracy,
+                       altitude: 10, verticalAccuracy: 3, speed: 1, course: 90)
+    }
+
+    private func frame(_ time: Double, videoFrameWritten: Bool = true) -> SensorFrame {
+        SensorFrame(timestamp: time, unixTime: time, videoSeconds: 0, pose: (0..<16).map(Float.init),
+                    intrinsics: CameraIntrinsics(fx: 1, fy: 1, cx: 0, cy: 0, width: 1, height: 1),
+                    imageOrientation: 6, trackingState: "normal", worldMapping: "mapped",
+                    exposureDurationSeconds: 0.01, exposureOffset: 0, depthOffset: 0, depthBytes: 0,
+                    depthConfidenceBytes: 0, gps: nil, videoFrameWritten: videoFrameWritten)
+    }
+
+    private func summary(frameCount: Int) -> RecordingSummary {
+        RecordingSummary(startedUnixTime: 100, endedUnixTime: 140, frameCount: frameCount, droppedFrames: 1,
+                         droppedCaptureFrames: 0, videoCodec: "hevc", videoWidth: 1, videoHeight: 1,
+                         videoOrientationDegrees: 90, depthWidth: 0, depthHeight: 0, depthFormat: "LSDEPTH1",
+                         deviceModel: "", systemVersion: "", appVersion: "", startLocation: nil, endLocation: nil)
+    }
+
+    private func readLines<T: Decodable>(_ name: String, from directory: URL) throws -> [T] {
+        let data = try Data(contentsOf: directory.appendingPathComponent(name))
+        return try data.split(separator: 0x0a).map { try JSONDecoder().decode(T.self, from: Data($0)) }
     }
 }

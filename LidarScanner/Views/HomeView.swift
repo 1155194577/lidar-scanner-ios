@@ -106,6 +106,7 @@ struct HomeView: View {
 }
 
 private struct ScanModeView: View {
+    @EnvironmentObject private var store: ScanStore
     let kind: ScanKind
 
     var body: some View {
@@ -134,7 +135,7 @@ private struct ScanModeView: View {
             SketchView()
         case .record:
             if DeviceSupport.sensorRecording {
-                SensorRecordView()
+                SensorRecordView(store: store)
             } else {
                 UnsupportedView(feature: "Sensor Recording",
                                 requirement: "an iPhone or iPad with a LiDAR sensor")

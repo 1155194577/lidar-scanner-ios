@@ -47,9 +47,9 @@ Apps signed with a free Personal Team expire after 7 days; reconnect the phone a
 
 - **`video.mp4`** — the camera, HEVC, rotated upright for a portrait phone.
 - **`depth.raw`** — LiDAR scene depth per frame: an 8-byte `LSDEPTH1` magic, little-endian width and height, then float32 metres row-major with ARKit confidence bytes after each frame.
-- **`metadata.jsonl`** — one JSON object per frame: ARKit timestamp and wall-clock time, seconds into the recording, the camera-to-world pose (column-major, world +Y up), pinhole intrinsics, EXIF orientation, tracking state, world-mapping status, exposure duration and exposure offset, the byte range of that frame's depth, and the nearest GPS fix.
-- **`gps.jsonl`** — one JSON object per GPS fix: time, latitude, longitude, horizontal accuracy, altitude, speed and course.
-- **`summary.json`** — frame counts, dropped frames, video and depth dimensions, device model, OS and app versions, and start/end locations.
+- **`metadata.jsonl`** — one JSON object per captured frame: ARKit timestamp and wall-clock time, video presentation time and whether the encoder accepted the frame, the camera-to-world pose (column-major, world +Y up), pinhole intrinsics, EXIF orientation, tracking state, world-mapping status, exposure duration and exposure offset, the byte range of that frame's depth, and the nearest in-window GPS fix by timestamp (if available).
+- **`gps.jsonl`** — one JSON object per valid GPS fix delivered during recording: time, latitude, longitude, horizontal accuracy, altitude, speed and course. Empty if no fixes are available.
+- **`summary.json`** — captured frame count, total drops (including frames dropped in all streams when disk writes fall behind), video and depth dimensions, device model, OS and app versions, and start/end locations.
 
 Needs an iPhone or iPad with LiDAR, and location permission for the GPS stamps.
 

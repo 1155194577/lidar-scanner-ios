@@ -9,13 +9,12 @@ import SwiftUI
 /// `metadata.jsonl` (timestamp, camera pose, intrinsics, exposure per frame) and
 /// `gps.jsonl` (lat/lon fixes). ARKit runs in sensor orientation, like the other modes.
 struct SensorRecordView: View {
-    @EnvironmentObject private var store: ScanStore
     @Environment(\.dismiss) private var dismiss
     @StateObject private var capture: SensorRecordingSession
     @State private var showsSaved = false
 
-    init() {
-        _capture = StateObject(wrappedValue: SensorRecordingSession(outputDirectory: ScanStore().directory))
+    init(store: ScanStore) {
+        _capture = StateObject(wrappedValue: SensorRecordingSession(store: store))
     }
 
     var body: some View {
@@ -30,6 +29,7 @@ struct SensorRecordView: View {
             }
             .padding()
         }
+        .interactiveDismissDisabled(capture.phase != .idle)
         .alert("Recording saved", isPresented: $showsSaved, presenting: capture.savedURL) { _ in
             Button("Done") { dismiss() }
         } message: { url in
@@ -45,7 +45,11 @@ struct SensorRecordView: View {
 
     private var topBar: some View {
         HStack {
-            Button("Cancel") { dismiss() }
+            Button("Cancel") {
+                capture.cancel()
+                dismiss()
+            }
+                .disabled(capture.phase == .saving)
                 .accessibilityIdentifier("closeButton")
             Spacer()
             Text("Sensor Recording").font(.headline)
@@ -112,7 +116,7 @@ private struct SensorRecordingCamera: UIViewRepresentable {
     func updateUIView(_ view: ARView, context: Context) {}
 
     static func dismantleUIView(_ view: ARView, coordinator: SensorRecordingSession) {
-        coordinator.stop()
+        coordinator.cancel()
     }
 }
 
@@ -124,7 +128,6 @@ final class SensorRecordingSession: NSObject, ObservableObject, ARSessionDelegat
     @Published private(set) var frameCount = 0
     @Published private(set) var droppedFrames = 0
     @Published private(set) var elapsed: TimeInterval = 0
-    @Published private(set) var isTracking = false
     @Published private(set) var location: CLLocation?
     @Published private(set) var locationDenied = false
     @Published private(set) var savedURL: URL?
@@ -132,81 +135,150 @@ final class SensorRecordingSession: NSObject, ObservableObject, ARSessionDelegat
 
     private let locationRecorder = LocationRecorder()
     private var cancellables: Set<AnyCancellable> = []
-    private var view: ARView?
+    private weak var view: ARView?
     private var directory: URL?
-    private let outputDirectory: URL
+    private let store: ScanStore
     private var writer: AVAssetWriter?
     private var input: AVAssetWriterInput?
     private var adaptor: AVAssetWriterInputPixelBufferAdaptor?
     private var videoSize = (width: 0, height: 0)
-    private var depthSize = (width: 0, height: 0)
-    /// Depth and metadata file handles, only touched from `ioQueue`.
-    private let bundleWriter = BundleWriter()
-    /// Disk writes for depth + metadata run here so the main actor only copies buffers.
+    private var bundleWriter: RecordingBundleWriter?
     private let ioQueue = DispatchQueue(label: "com.lidarscanner.recording-io", qos: .utility)
-    private var writeFailures = 0
-    private var startTime: Double = 0
+    private let frameSlots = DispatchSemaphore(value: 8)
+    private let gpsSlots = DispatchSemaphore(value: 8)
+    private var writtenVideoFrames = 0
+    private var droppedCaptureFrames = 0
+    private var startTime: Double?
     private var startUnixTime = 0.0
-    private var firstLocation: SensorLocation?
+    private var unixTimeAtBoot = 0.0
     private var publishedFrames = -30
 
-    init(outputDirectory: URL) {
-        self.outputDirectory = outputDirectory
+    init(store: ScanStore) {
+        self.store = store
         super.init()
         locationRecorder.$location.sink { [weak self] location in self?.location = location }.store(in: &cancellables)
         locationRecorder.$isDenied.sink { [weak self] denied in self?.locationDenied = denied }.store(in: &cancellables)
+        locationRecorder.onLocations = { [weak self] fixes in self?.recordLocations(fixes) }
     }
 
     func start(in arView: ARView) {
         view = arView
-        runConfiguration(on: arView.session)
-        let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("Recording-\(Int(Date().timeIntervalSince1970))", isDirectory: true)
-        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        self.directory = directory
-        locationRecorder.start(logTo: directory.appendingPathComponent("gps.jsonl"))
-        FileManager.default.createFile(atPath: directory.appendingPathComponent("metadata.jsonl").path, contents: nil)
-        bundleWriter.metadataFile = try? FileHandle(forWritingTo: directory.appendingPathComponent("metadata.jsonl"))
-    }
-
-    func startRecording() {
-        guard let view, phase == .idle else { return }
-        runConfiguration(on: view.session)
-        phase = .recording
-    }
-
-    private func runConfiguration(on session: ARSession) {
         let configuration = ARWorldTrackingConfiguration()
         if ARWorldTrackingConfiguration.supportsFrameSemantics(.sceneDepth) {
             configuration.frameSemantics.insert(.sceneDepth)
         }
-        session.delegateQueue = .main
-        session.delegate = self
-        session.run(configuration)
+        arView.session.delegateQueue = .main
+        arView.session.delegate = self
+        arView.session.run(configuration)
     }
 
-    /// Finishes the video, depth and metadata files and zips the bundle into My Scans.
+    func startRecording() {
+        guard view != nil, phase == .idle else { return }
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("Recording-\(UUID().uuidString)", isDirectory: true)
+        do {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+            self.directory = directory
+            bundleWriter = try RecordingBundleWriter(directory: directory)
+        } catch {
+            fail("Couldn't prepare the recording: \(error.localizedDescription)")
+            return
+        }
+        startUnixTime = Date().timeIntervalSince1970
+        unixTimeAtBoot = startUnixTime - ProcessInfo.processInfo.systemUptime
+        phase = .recording
+        locationRecorder.start()
+    }
+
     func stop() {
-        guard phase == .recording, let directory else { return }
+        guard phase == .recording, let directory, let bundleWriter else { return }
+        guard let writer, writer.status == .writing, writtenVideoFrames > 0 else {
+            fail(writer?.error?.localizedDescription ?? "No video frames were recorded.")
+            return
+        }
+        let endedUnixTime = Date().timeIntervalSince1970
         phase = .saving
-        locationRecorder.stop()
+        stopCapture()
         input?.markAsFinished()
-        let writer = self.writer
-        let bundleWriter = self.bundleWriter
+        let destination = store.newScanURL(kind: .record)
+        let summary = RecordingSummary(
+            startedUnixTime: startUnixTime, endedUnixTime: endedUnixTime,
+            frameCount: frameCount, droppedFrames: droppedFrames, droppedCaptureFrames: droppedCaptureFrames,
+            videoCodec: "hevc", videoWidth: videoSize.width, videoHeight: videoSize.height,
+            videoOrientationDegrees: 90, depthWidth: 0, depthHeight: 0,
+            depthFormat: DepthRecordingWriter.magic + " float32 metres row-major + confidence bytes",
+            deviceModel: Self.deviceModel,
+            systemVersion: UIDevice.current.systemVersion,
+            appVersion: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "",
+            startLocation: nil, endLocation: nil)
         let ioQueue = self.ioQueue
-        Task { [weak self] in
-            if let writer {
-                await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-                    writer.finishWriting { continuation.resume() }
-                }
-            }
-            // The serial queue drains any pending per-frame writes before finalizing.
+        self.directory = nil
+        self.bundleWriter = nil
+        self.writer = nil
+        input = nil
+        adaptor = nil
+        writer.finishWriting { [weak self] in
             ioQueue.async {
-                bundleWriter.finalize { self?.noteWriteFailure() }
+                defer {
+                    bundleWriter.close()
+                    try? FileManager.default.removeItem(at: directory)
+                }
+                let result = Result {
+                    guard writer.status == .completed else {
+                        throw writer.error ?? RecordingFileError.missingOutput("video.mp4")
+                    }
+                    try bundleWriter.finalize(summary)
+                    try RecordingZip.zip(directory: directory, to: destination)
+                }
                 Task { @MainActor [weak self] in
-                    self?.finish(directory: directory, writer: writer)
+                    guard let self else { return }
+                    switch result {
+                    case .success: savedURL = destination
+                    case .failure(let error): failure = "Couldn't save the recording: \(error.localizedDescription)"
+                    }
+                    phase = .idle
                 }
             }
+        }
+    }
+
+    func cancel() {
+        stopCapture()
+        guard phase != .saving else { return }
+        if let writer, writer.status == .writing { writer.cancelWriting() }
+        writer = nil
+        input = nil
+        adaptor = nil
+        let bundleWriter = self.bundleWriter
+        self.bundleWriter = nil
+        if let directory {
+            self.directory = nil
+            ioQueue.async {
+                bundleWriter?.close()
+                try? FileManager.default.removeItem(at: directory)
+            }
+        }
+        phase = .idle
+    }
+
+    private func stopCapture() {
+        locationRecorder.stop()
+        view?.session.delegate = nil
+        view?.session.pause()
+        view = nil
+    }
+
+    private func recordLocations(_ fixes: [SensorLocation]) {
+        guard phase == .recording, let bundleWriter, !fixes.isEmpty else { return }
+        let gpsSlots = self.gpsSlots
+        guard gpsSlots.wait(timeout: .now()) == .success else {
+            fail("Couldn't keep up with GPS writes.")
+            return
+        }
+        let window = startUnixTime...max(startUnixTime, Date().timeIntervalSince1970)
+        ioQueue.async {
+            defer { gpsSlots.signal() }
+            bundleWriter.writeLocations(fixes, in: window)
         }
     }
 
@@ -214,41 +286,59 @@ final class SensorRecordingSession: NSObject, ObservableObject, ARSessionDelegat
         MainActor.assumeIsolated { handle(frame) }
     }
 
+    nonisolated func session(_ session: ARSession, didFailWithError error: Error) {
+        MainActor.assumeIsolated {
+            guard view?.session === session, phase != .saving else { return }
+            fail("The camera session failed: \(error.localizedDescription)")
+        }
+    }
+
     private func handle(_ frame: ARFrame) {
-        guard phase == .recording else { return }
-        if writer == nil, !setUpVideoWriter(frame) {
-            fail("Couldn't start the video writer. Free up storage and try again.")
+        guard phase == .recording, let bundleWriter else { return }
+        let frameSlots = self.frameSlots
+        guard frameSlots.wait(timeout: .now()) == .success else {
+            droppedFrames += 1
+            droppedCaptureFrames += 1
             return
         }
-        isTracking = {
-            if case .normal = frame.camera.trackingState { return true }
-            return false
-        }()
-        guard startTime > 0 else { return }
-        let videoSeconds = frame.timestamp - startTime
-
-        var appended = false
-        if let input, let adaptor, input.isReadyForMoreMediaData, writer?.status == .writing {
-            appended = adaptor.append(frame.capturedImage,
-                                      withPresentationTime: CMTime(seconds: frame.timestamp, preferredTimescale: 600))
+        do {
+            if writer == nil { try setUpVideoWriter(frame) }
+        } catch {
+            frameSlots.signal()
+            fail("Couldn't start the video writer: \(error.localizedDescription)")
+            return
         }
-        if !appended { droppedFrames += 1 }
+        guard let startTime, let writer, writer.status == .writing else {
+            frameSlots.signal()
+            fail(self.writer?.error?.localizedDescription ?? "The video writer stopped unexpectedly.")
+            return
+        }
+        let presentationTime = CMTime(seconds: frame.timestamp - startTime, preferredTimescale: 60_000)
+        let videoSeconds = presentationTime.seconds
+
+        let appended = input?.isReadyForMoreMediaData == true
+            && adaptor?.append(frame.capturedImage, withPresentationTime: presentationTime) == true
+        if appended {
+            writtenVideoFrames += 1
+        } else {
+            droppedFrames += 1
+        }
 
         // Copy the depth out on the main actor (the pixel buffer is recycled by ARKit);
         // the file writes happen on `ioQueue` below.
-        var depthCopy: ([Float32], [UInt8]?)?
+        var depthCopy: RecordingDepth?
         if let sceneDepth = frame.sceneDepth, let depth = Self.values(Float32.self, of: sceneDepth.depthMap) {
-            depthCopy = (depth, sceneDepth.confidenceMap.flatMap { Self.values(UInt8.self, of: $0) })
-            if depthSize.width == 0 {
-                depthSize = (CVPixelBufferGetWidth(sceneDepth.depthMap), CVPixelBufferGetHeight(sceneDepth.depthMap))
-            }
+            depthCopy = RecordingDepth(values: depth,
+                                       confidence: sceneDepth.confidenceMap.flatMap { Self.values(UInt8.self, of: $0) },
+                                       width: CVPixelBufferGetWidth(sceneDepth.depthMap),
+                                       height: CVPixelBufferGetHeight(sceneDepth.depthMap))
         }
 
         let k = frame.camera.intrinsics
         let resolution = frame.camera.imageResolution
         let sensorFrame = SensorFrame(
             timestamp: frame.timestamp,
-            unixTime: Date().timeIntervalSince1970,
+            unixTime: unixTimeAtBoot + frame.timestamp,
             videoSeconds: videoSeconds,
             pose: frame.camera.transform.columnMajor,
             intrinsics: CameraIntrinsics(fx: Double(k[0][0]), fy: Double(k[1][1]), cx: Double(k[2][0]), cy: Double(k[2][1]),
@@ -259,8 +349,7 @@ final class SensorRecordingSession: NSObject, ObservableObject, ARSessionDelegat
             exposureDurationSeconds: frame.camera.exposureDuration,
             exposureOffset: frame.camera.exposureOffset,
             depthOffset: 0, depthBytes: 0, depthConfidenceBytes: 0,
-            gps: locationRecorder.location.flatMap { SensorLocation(location: $0) })
-        if firstLocation == nil { firstLocation = sensorFrame.gps }
+            gps: nil, videoFrameWritten: appended)
 
         frameCount += 1
         if frameCount - publishedFrames >= 30 {
@@ -270,120 +359,45 @@ final class SensorRecordingSession: NSObject, ObservableObject, ARSessionDelegat
 
         // The depth range is filled in on `ioQueue`, in frame order, right before the
         // metadata line is written, so offsets stay contiguous without blocking the UI.
-        guard let directory else { return }
-        let bundleWriter = self.bundleWriter
-        let width = depthSize.width, height = depthSize.height
-        ioQueue.async { [weak self] in
-            bundleWriter.write(sensorFrame, depth: depthCopy, directory: directory,
-                               width: width, height: height) { self?.noteWriteFailure() }
+        let depth = depthCopy
+        ioQueue.async {
+            defer { frameSlots.signal() }
+            bundleWriter.write(sensorFrame, depth: depth)
         }
     }
 
-    private func setUpVideoWriter(_ frame: ARFrame) -> Bool {
-        guard let directory else { return false }
+    private func setUpVideoWriter(_ frame: ARFrame) throws {
+        guard let directory else { throw RecordingFileError.missingOutput("video.mp4") }
         let width = CVPixelBufferGetWidth(frame.capturedImage)
         let height = CVPixelBufferGetHeight(frame.capturedImage)
         videoSize = (width, height)
-        writer = try? AVAssetWriter(outputURL: directory.appendingPathComponent("video.mp4"), fileType: .mp4)
-        input = AVAssetWriterInput(mediaType: .video, outputSettings: [
+        let writer = try AVAssetWriter(outputURL: directory.appendingPathComponent("video.mp4"), fileType: .mp4)
+        let settings: [String: Any] = [
             AVVideoCodecKey: AVVideoCodecType.hevc,
             AVVideoWidthKey: width,
             AVVideoHeightKey: height,
             AVVideoCompressionPropertiesKey: [AVVideoAverageBitRateKey: 12_000_000],
-        ])
-        input?.transform = CGAffineTransform(rotationAngle: .pi / 2)
-        guard let writer, let input else { return false }
-        adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: nil)
+        ]
+        guard writer.canApply(outputSettings: settings, forMediaType: .video) else {
+            throw RecordingFileError.missingOutput("HEVC video")
+        }
+        let input = AVAssetWriterInput(mediaType: .video, outputSettings: settings)
+        input.expectsMediaDataInRealTime = true
+        input.transform = CGAffineTransform(rotationAngle: .pi / 2)
+        guard writer.canAdd(input) else { throw RecordingFileError.missingOutput("HEVC video") }
         writer.add(input)
-        writer.startWriting()
-        writer.startSession(atSourceTime: CMTime(seconds: frame.timestamp, preferredTimescale: 600))
+        let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: nil)
+        guard writer.startWriting() else { throw writer.error ?? RecordingFileError.missingOutput("video.mp4") }
+        writer.startSession(atSourceTime: .zero)
+        self.writer = writer
+        self.input = input
+        self.adaptor = adaptor
         startTime = frame.timestamp
-        startUnixTime = Date().timeIntervalSince1970
-        return writer.status == .writing
-    }
-
-    /// Owns the depth + metadata file handles; only touched from `ioQueue`.
-    private final class BundleWriter {
-        var depthWriter: DepthRecordingWriter?
-        var metadataFile: FileHandle?
-        var depthFailed = false
-
-        func write(_ sensorFrame: SensorFrame, depth: ([Float32], [UInt8]?)?, directory: URL,
-                   width: Int, height: Int, onFailure: @escaping () -> Void) {
-            var frame = sensorFrame
-            if let (depthValues, confidence) = depth {
-                if depthWriter == nil, !depthFailed {
-                    depthWriter = try? DepthRecordingWriter(url: directory.appendingPathComponent("depth.raw"),
-                                                            width: width, height: height)
-                    if depthWriter == nil {
-                        depthFailed = true
-                        onFailure()
-                    }
-                }
-                if let depthWriter, !depthFailed {
-                    do {
-                        let range = try depthWriter.append(depth: depthValues, confidence: confidence)
-                        frame.depthOffset = range.offset
-                        frame.depthBytes = range.depthBytes
-                        frame.depthConfidenceBytes = range.confidenceBytes
-                    } catch {
-                        depthFailed = true
-                        onFailure()
-                    }
-                }
-            }
-            if let line = try? JSONEncoder().encode(frame) {
-                do { try metadataFile?.write(contentsOf: line + Data("\n".utf8)) } catch { onFailure() }
-            } else {
-                onFailure()
-            }
-        }
-
-        func finalize(onFailure: @escaping () -> Void) {
-            do { try depthWriter?.finalize() } catch { onFailure() }
-            do { try metadataFile?.close() } catch { onFailure() }
-        }
-    }
-
-    nonisolated private func noteWriteFailure() {
-        Task { @MainActor [weak self] in self?.writeFailures += 1 }
-    }
-
-    private func finish(directory: URL, writer: AVAssetWriter?) {
-        let summary = RecordingSummary(
-            startedUnixTime: startUnixTime, endedUnixTime: Date().timeIntervalSince1970,
-            frameCount: frameCount, droppedFrames: droppedFrames,
-            videoCodec: "hevc", videoWidth: videoSize.width, videoHeight: videoSize.height,
-            videoOrientationDegrees: 90, depthWidth: depthSize.width, depthHeight: depthSize.height,
-            depthFormat: DepthRecordingWriter.magic + " float32 metres row-major + confidence bytes",
-            deviceModel: Self.deviceModel,
-            systemVersion: UIDevice.current.systemVersion,
-            appVersion: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "",
-            startLocation: firstLocation, endLocation: locationRecorder.location.flatMap { SensorLocation(location: $0) })
-        if let data = try? JSONEncoder().encode(summary) {
-            try? data.write(to: directory.appendingPathComponent("summary.json"))
-        }
-        let name = Self.dateFormatter.string(from: Date())
-        let destination = outputDirectory.appendingPathComponent("\(ScanKind.record.rawValue) \(name).zip")
-        do {
-            try RecordingZip.zip(directory: directory, to: destination)
-            try? FileManager.default.removeItem(at: directory)
-            if writeFailures > 0 {
-                failure = "The bundle was saved to My Scans, but \(writeFailures) frames lost depth or metadata to disk errors."
-            } else {
-                savedURL = destination
-            }
-        } catch {
-            failure = "Couldn't bundle the recording: \(error.localizedDescription)"
-        }
-        phase = .idle
-        view?.session.pause()
     }
 
     private func fail(_ message: String) {
-        phase = .idle
+        cancel()
         failure = message
-        view?.session.pause()
     }
 
     /// The sensor is landscape-right natively; a portrait phone needs a 90° CW rotation (EXIF 6).
@@ -425,7 +439,7 @@ final class SensorRecordingSession: NSObject, ObservableObject, ARSessionDelegat
     }
 
     static func values<T>(_ type: T.Type, of buffer: CVPixelBuffer) -> [T]? {
-        CVPixelBufferLockBaseAddress(buffer, .readOnly)
+        guard CVPixelBufferLockBaseAddress(buffer, .readOnly) == kCVReturnSuccess else { return nil }
         defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
         guard let base = CVPixelBufferGetBaseAddress(buffer) else { return nil }
         let width = CVPixelBufferGetWidth(buffer), height = CVPixelBufferGetHeight(buffer), rowBytes = CVPixelBufferGetBytesPerRow(buffer)
@@ -437,12 +451,6 @@ final class SensorRecordingSession: NSObject, ObservableObject, ARSessionDelegat
         }
         return out
     }
-
-    private static let dateFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.dateFormat = "yyyy-MM-dd HH-mm-ss"
-        return formatter
-    }()
 
     private static let deviceModel: String = {
         var systemInfo = utsname()
