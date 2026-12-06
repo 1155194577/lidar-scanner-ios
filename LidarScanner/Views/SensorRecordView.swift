@@ -154,6 +154,7 @@ final class SensorRecordingSession: NSObject, ObservableObject, ARSessionDelegat
     private var publishedFrames = -30
     private var sessionInterrupted = false
     private var poseSegments = RecordingPoseSegments()
+    private var observesDeviceOrientation = false
 
     init(store: ScanStore) {
         self.store = store
@@ -188,6 +189,8 @@ final class SensorRecordingSession: NSObject, ObservableObject, ARSessionDelegat
         }
         startUnixTime = Date().timeIntervalSince1970
         phase = .recording
+        UIDevice.current.beginGeneratingDeviceOrientationNotifications()
+        observesDeviceOrientation = true
         locationRecorder.start()
     }
 
@@ -266,6 +269,10 @@ final class SensorRecordingSession: NSObject, ObservableObject, ARSessionDelegat
 
     private func stopCapture() {
         locationRecorder.stop()
+        if observesDeviceOrientation {
+            UIDevice.current.endGeneratingDeviceOrientationNotifications()
+            observesDeviceOrientation = false
+        }
         view?.session.delegate = nil
         view?.session.pause()
         view = nil
@@ -368,7 +375,8 @@ final class SensorRecordingSession: NSObject, ObservableObject, ARSessionDelegat
             pose: frame.camera.transform.columnMajor,
             intrinsics: CameraIntrinsics(fx: Double(k[0][0]), fy: Double(k[1][1]), cx: Double(k[2][0]), cy: Double(k[2][1]),
                                          width: Int(resolution.width), height: Int(resolution.height)),
-            imageOrientation: Self.exifOrientation,
+            imageOrientation: Self.exifOrientation(device: UIDevice.current.orientation,
+                                                   interface: view?.window?.windowScene?.interfaceOrientation ?? .portrait),
             trackingState: Self.describe(tracking),
             worldMapping: Self.describe(frame.worldMappingStatus),
             exposureDurationSeconds: frame.camera.exposureDuration,
@@ -426,12 +434,19 @@ final class SensorRecordingSession: NSObject, ObservableObject, ARSessionDelegat
     }
 
     /// The sensor is landscape-right natively; a portrait phone needs a 90° CW rotation (EXIF 6).
-    private static var exifOrientation: Int {
-        switch UIDevice.current.orientation {
+    static func exifOrientation(device: UIDeviceOrientation, interface: UIInterfaceOrientation) -> Int {
+        switch device {
         case .portrait: return 6
         case .portraitUpsideDown: return 8
-        case .landscapeLeft: return 3
-        default: return 1
+        case .landscapeLeft: return 1
+        case .landscapeRight: return 3
+        default:
+            switch interface {
+            case .portraitUpsideDown: return 8
+            case .landscapeLeft: return 3
+            case .landscapeRight: return 1
+            default: return 6
+            }
         }
     }
 

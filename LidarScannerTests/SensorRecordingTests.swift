@@ -1,4 +1,5 @@
 import CoreLocation
+import UIKit
 import XCTest
 @testable import LidarScanner
 
@@ -27,6 +28,17 @@ final class SensorRecordingTests: XCTestCase {
         XCTAssertEqual(segments.segmentForFrame(isRelocalizing: true), 2)
         XCTAssertEqual(segments.segmentForFrame(isRelocalizing: true), 2)
         XCTAssertEqual(segments.segmentForFrame(isRelocalizing: false), 3)
+    }
+
+    func testFrameEXIFUsesPhysicalOrientationWithInterfaceFallback() {
+        XCTAssertEqual(SensorRecordingSession.exifOrientation(device: .landscapeLeft, interface: .portrait), 1)
+        XCTAssertEqual(SensorRecordingSession.exifOrientation(device: .landscapeRight, interface: .portrait), 3)
+        XCTAssertEqual(SensorRecordingSession.exifOrientation(device: .portrait, interface: .landscapeLeft), 6)
+        XCTAssertEqual(SensorRecordingSession.exifOrientation(device: .portraitUpsideDown, interface: .portrait), 8)
+        XCTAssertEqual(SensorRecordingSession.exifOrientation(device: .faceUp, interface: .portrait), 6)
+        XCTAssertEqual(SensorRecordingSession.exifOrientation(device: .faceDown, interface: .landscapeLeft), 3)
+        XCTAssertEqual(SensorRecordingSession.exifOrientation(device: .unknown, interface: .landscapeRight), 1)
+        XCTAssertEqual(SensorRecordingSession.exifOrientation(device: .unknown, interface: .unknown), 6)
     }
 
     func testDepthWriterHeaderAndFrames() throws {
