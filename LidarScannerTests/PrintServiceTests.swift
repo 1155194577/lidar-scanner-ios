@@ -783,6 +783,34 @@ final class PrintServiceTests: XCTestCase {
     }
 
     @MainActor
+    func testLateColourReachesSavedPrintAfterDismissingJob() async throws {
+        let suite = "PrintJobs-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let job = PrintJob(id: UUID().uuidString, name: "Saved colour", kind: "photo", baseURL: PrintService.configuredBaseURL)
+        defaults.set(try JSONEncoder().encode([job]), forKey: "printJobs")
+        let colour = Data("glb".utf8)
+        StubProtocol.handler = { request in
+            XCTAssertEqual(request.url?.lastPathComponent, "glb")
+            return (200, "model/gltf-binary", colour)
+        }
+        let manager = PrintJobManager(defaults: defaults, notifications: false, makeService: { _, _ in try self.service() })
+        let store = ScanStore(directory: directory.appendingPathComponent("Scans"))
+        let stl = directory.appendingPathComponent("download.stl")
+        try Data("stl".utf8).write(to: stl)
+        let download = try XCTUnwrap(manager.completeDownload(id: job.id,
+            result: .success(PrintOutput(url: stl, hasRemoteColour: true))))
+        let model = try XCTUnwrap(manager.printedModel(for: manager.jobs[0]))
+        try manager.save(model, in: store)
+        XCTAssertNil(store.scans.first?.printedColourURL)
+        manager.dismiss(manager.jobs[0])
+        await download.value
+        let preview = try XCTUnwrap(store.scans.first?.printedColourURL)
+        XCTAssertEqual(try Data(contentsOf: preview), colour)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: model.url.path))
+    }
+
+    @MainActor
     func testTerminalBackgroundHTTPFailuresNotifyInsteadOfReconnecting() throws {
         for status in [404, 422, 500] {
             let suite = "PrintJobs-\(UUID().uuidString)"

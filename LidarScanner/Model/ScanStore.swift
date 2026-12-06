@@ -94,7 +94,8 @@ final class ScanStore: ObservableObject {
                          extension: kind == .record ? "zip" : "usdz")
     }
 
-    func savePrintedSTL(_ source: URL, for scan: ScanFile) throws {
+    @discardableResult
+    func savePrintedSTL(_ source: URL, for scan: ScanFile) throws -> URL {
         guard scans.contains(where: { $0.id == scan.id && !$0.kind.isStandalonePrint && $0.kind != .record }),
               fileManager.fileExists(atPath: scan.url.path) else {
             throw CocoaError(.fileNoSuchFile)
@@ -103,9 +104,11 @@ final class ScanStore: ObservableObject {
         try Data(contentsOf: source, options: .mappedIfSafe).write(to: stl, options: .atomic)
         copySidecars(from: source, to: stl)
         reload()
+        return stl
     }
 
-    func savePrint(_ source: URL, kind: ScanKind) throws {
+    @discardableResult
+    func savePrint(_ source: URL, kind: ScanKind) throws -> URL {
         precondition(kind.isStandalonePrint)
         let folder = printDirectory(for: kind)
         try fileManager.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -113,6 +116,7 @@ final class ScanStore: ObservableObject {
         try Data(contentsOf: source, options: .mappedIfSafe).write(to: destination, options: .atomic)
         copySidecars(from: source, to: destination)
         reload()
+        return destination
     }
 
     private func copySidecars(from sourceSTL: URL, to stl: URL) {

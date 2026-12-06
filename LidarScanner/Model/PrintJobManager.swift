@@ -96,6 +96,7 @@ final class PrintJobManager: ObservableObject {
     private var payloads: [String: PrintPayload] = [:]
     private var tasks: [String: Task<Void, Never>] = [:]
     private var downloads = Set<String>()
+    private var colourDownloads: [URL: [URL: ScanStore]] = [:]
     private var tokens: [String: String] = [:]
     private var backgroundTask: UIBackgroundTaskIdentifier = .invalid
     private var active = UIApplication.shared.applicationState == .active
@@ -471,19 +472,40 @@ final class PrintJobManager: ObservableObject {
 
     func colourPreview(for stl: URL) -> URL? { stl.existingColourSidecar }
 
-    func completeDownload(id: String, result: Result<PrintOutput, Error>) {
+    func save(_ model: PrintedModel, in store: ScanStore) throws {
+        let destination = try model.save(in: store)
+        for source in Array(colourDownloads.keys) {
+            colourDownloads[source]?.removeValue(forKey: destination)
+        }
+        colourDownloads[model.url]?[destination] = store
+    }
+
+    @discardableResult
+    func completeDownload(id: String, result: Result<PrintOutput, Error>) -> Task<Void, Never>? {
         complete(id: id, result: result, source: .download)
         guard case .success(let output) = result, output.hasRemoteColour,
               let job = jobs.first(where: { $0.id == id }), let stl = job.result,
-              stl.existingColourSidecar == nil, let service = try? service(job) else { return }
-        Task {
-            guard jobs.contains(where: { $0.id == id && $0.result == stl }) else { return }
+              stl.existingColourSidecar == nil, colourDownloads[stl] == nil,
+              let service = try? service(job) else { return nil }
+        colourDownloads[stl] = [:]
+        return Task {
+            defer { colourDownloads.removeValue(forKey: stl) }
+            guard jobs.contains(where: { $0.id == id && $0.result == stl }) ||
+                    colourDownloads[stl]?.isEmpty == false else { return }
             let staging = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
             defer { try? FileManager.default.removeItem(at: staging) }
             await service.saveColour(jobID: id, to: staging)
-            guard jobs.contains(where: { $0.id == id && $0.result == stl }),
-                  (try? FileManager.default.moveItem(at: staging, to: stl.colourSidecar)) != nil else { return }
-            objectWillChange.send()
+            let files = FileManager.default
+            if jobs.contains(where: { $0.id == id && $0.result == stl }),
+               (try? files.copyItem(at: staging, to: stl.colourSidecar)) != nil {
+                objectWillChange.send()
+            }
+            for (destination, store) in colourDownloads[stl] ?? [:]
+                where files.fileExists(atPath: destination.path) {
+                if (try? files.copyItem(at: staging, to: destination.colourSidecar)) != nil {
+                    store.reload()
+                }
+            }
         }
     }
 
