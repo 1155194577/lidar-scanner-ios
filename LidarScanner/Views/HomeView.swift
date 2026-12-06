@@ -61,6 +61,27 @@ struct HomeView: View {
                     }
                     .accessibilityIdentifier("myScansLink")
                 }
+
+                Section {
+                    ModeRow(
+                        systemImage: ScanKind.space.systemImage,
+                        title: "Space Scan",
+                        subtitle: "Walk slowly around a room or area and rebuild it as a textured 3D model you can view, share and print from.",
+                        identifier: "spaceScanButton", compact: compact
+                    ) { activeMode = .space }
+                    ModeRow(
+                        systemImage: ScanKind.sketch.systemImage,
+                        title: "Sketch to 3D",
+                        subtitle: "Photograph a drawing on paper and the ink becomes a printable 3D model. No LiDAR needed.",
+                        identifier: "sketchButton", compact: compact
+                    ) { activeMode = .sketch }
+                    ModeRow(
+                        systemImage: ScanKind.record.systemImage,
+                        title: "Sensor Recording",
+                        subtitle: "Record video with per-frame timestamps, GPS, camera pose and LiDAR depth, saved as one bundle.",
+                        identifier: "sensorRecordButton", compact: compact
+                    ) { activeMode = .record }
+                }
             }
             .navigationTitle("LiDAR Scanner")
             .navigationBarTitleDisplayMode(compact ? .inline : .large)
@@ -85,6 +106,7 @@ struct HomeView: View {
 }
 
 private struct ScanModeView: View {
+    @EnvironmentObject private var store: ScanStore
     let kind: ScanKind
 
     var body: some View {
@@ -108,6 +130,22 @@ private struct ScanModeView: View {
                 FaceScanView()
             } else {
                 UnsupportedView(feature: "Face Scan", requirement: "an iPhone or iPad with Face ID (TrueDepth camera)")
+            }
+        case .sketch:
+            SketchView()
+        case .record:
+            if DeviceSupport.sensorRecording {
+                SensorRecordView(store: store)
+            } else {
+                UnsupportedView(feature: "Sensor Recording",
+                                requirement: "an iPhone or iPad with a LiDAR sensor")
+            }
+        case .space:
+            if DeviceSupport.spaceScan {
+                SpaceScanView()
+            } else {
+                UnsupportedView(feature: "Space Scan",
+                                requirement: "an iPhone Pro or iPad Pro with a LiDAR sensor, running iOS 18 or later")
             }
         }
     }

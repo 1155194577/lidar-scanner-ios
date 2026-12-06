@@ -5,6 +5,9 @@ enum ScanKind: String, CaseIterable {
     case object = "Object"
     case photo = "Photo Print"
     case face = "Face Print"
+    case sketch = "Sketch"
+    case space = "Space"
+    case record = "Recording"
 
     var systemImage: String {
         switch self {
@@ -12,11 +15,17 @@ enum ScanKind: String, CaseIterable {
         case .object: return "cube"
         case .photo: return "camera.viewfinder"
         case .face: return "face.smiling"
+        case .sketch: return "pencil.and.outline"
+        case .space: return "arkit"
+        case .record: return "video"
         }
     }
 
     /// Prints made straight from the camera, saved as STLs without a source scan.
-    var isStandalonePrint: Bool { self == .photo || self == .face }
+    var isStandalonePrint: Bool { self == .photo || self == .face || self == .sketch }
+
+    /// Library folder name for standalone prints; "Sketch" would pluralise to "Sketchs".
+    var folderName: String { self == .sketch ? "Sketches" : "\(rawValue)s" }
 }
 
 struct ScanFile: Identifiable, Hashable {
@@ -42,7 +51,7 @@ final class ScanStore: ObservableObject {
     let directory: URL
     private let fileManager: FileManager
     private func printDirectory(for kind: ScanKind) -> URL {
-        directory.appendingPathComponent("\(kind.rawValue)s", isDirectory: true)
+        directory.appendingPathComponent(kind.folderName, isDirectory: true)
     }
 
     init(directory: URL? = nil, fileManager: FileManager = .default) {
@@ -67,7 +76,9 @@ final class ScanStore: ObservableObject {
                 Self.scanFile(at: $0, kind: kind, printedSTLURL: $0)
             }
         }
-        scans = (meshes + prints).sorted { $0.createdAt > $1.createdAt }
+        let recordings = urls.filter { $0.pathExtension.lowercased() == "zip" && Self.kind(forFileName: $0.lastPathComponent) == .record }
+            .map { Self.scanFile(at: $0, kind: .record, printedSTLURL: nil) }
+        scans = (meshes + prints + recordings).sorted { $0.createdAt > $1.createdAt }
     }
 
     func scans(of kind: ScanKind) -> [ScanFile] {
@@ -78,11 +89,12 @@ final class ScanStore: ObservableObject {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = "yyyy-MM-dd HH.mm.ss"
-        return uniqueURL(in: directory, name: "\(kind.rawValue) \(formatter.string(from: date))", extension: "usdz")
+        return uniqueURL(in: directory, name: "\(kind.rawValue) \(formatter.string(from: date))",
+                         extension: kind == .record ? "zip" : "usdz")
     }
 
     func savePrintedSTL(_ source: URL, for scan: ScanFile) throws {
-        guard scans.contains(where: { $0.id == scan.id && !$0.kind.isStandalonePrint }),
+        guard scans.contains(where: { $0.id == scan.id && !$0.kind.isStandalonePrint && $0.kind != .record }),
               fileManager.fileExists(atPath: scan.url.path) else {
             throw CocoaError(.fileNoSuchFile)
         }
@@ -132,7 +144,28 @@ final class ScanStore: ObservableObject {
     }
 
     private func removeFiles(for scan: ScanFile) throws {
+        if scan.kind == .record {
+            try fileManager.removeItem(at: scan.url)
+            return
+        }
         let isStandalone = scan.kind.isStandalonePrint
+        if !isStandalone,
+           let capture = PointCloudWriter.captureURL(for: scan.url),
+           fileManager.fileExists(atPath: capture.path) {
+            let sizeKeys: Set<URLResourceKey> = [.fileSizeKey]
+            let modelSize = try? scan.url.resourceValues(forKeys: sizeKeys).fileSize
+            let siblings = try fileManager.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.fileSizeKey],
+                                                               options: .skipsHiddenFiles)
+            let hasCopy = siblings.contains { url in
+                guard url.path != scan.url.path, url.pathExtension.lowercased() == "usdz" else { return false }
+                if let modelSize, let size = try? url.resourceValues(forKeys: sizeKeys).fileSize,
+                   size != modelSize { return false }
+                return PointCloudWriter.captureURL(for: url) == capture
+            }
+            if !hasCopy {
+                try fileManager.removeItem(at: capture)
+            }
+        }
         let stl = isStandalone ? scan.url : Self.sidecarURL(for: scan.url)
         if isStandalone || fileManager.fileExists(atPath: stl.path) {
             if !isStandalone {
@@ -158,7 +191,11 @@ final class ScanStore: ObservableObject {
     }
 
     nonisolated static func kind(forFileName name: String) -> ScanKind {
-        name.hasPrefix(ScanKind.room.rawValue + " ") ? .room : .object
+        if name.hasPrefix(ScanKind.room.rawValue + " ") { return .room }
+        if name.hasPrefix(ScanKind.space.rawValue + " ") { return .space }
+        if name.hasPrefix(ScanKind.record.rawValue + " "),
+           (name as NSString).pathExtension.lowercased() == "zip" { return .record }
+        return .object
     }
 
     nonisolated private static func sidecarURL(for url: URL) -> URL {

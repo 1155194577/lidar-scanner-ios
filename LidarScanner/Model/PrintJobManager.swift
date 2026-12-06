@@ -86,7 +86,13 @@ final class PrintJobManager: ObservableObject {
     private var shownResults = Set<String>()
     private var inputs: [String: PrintInput] = [:]
     private var retakeContexts: [String: PhotoRetakeContext] = [:]
-    private var onDeviceInputs: [String: (photo: Data, heightMM: Double)] = [:]
+    /// What an on-device build works from; never sent to the print server.
+    enum OnDeviceInput {
+        case photo(Data, heightMM: Double)
+        case sketch(image: CGImage, heightMM: Double)
+    }
+
+    private var onDeviceInputs: [String: OnDeviceInput] = [:]
     private var payloads: [String: PrintPayload] = [:]
     private var tasks: [String: Task<Void, Never>] = [:]
     private var downloads = Set<String>()
@@ -114,7 +120,11 @@ final class PrintJobManager: ObservableObject {
             jobs = saved.map { job in
                 var job = job
                 // An on-device build stops with the app, so it can't be resumed after a relaunch.
-                if job.onDevice, !job.isFinished { job.error = "Stopped before it finished. Take the photo again." }
+                if job.onDevice, !job.isFinished {
+                    job.error = job.kind == "sketch"
+                        ? "Stopped before it finished. Choose or photograph the drawing again."
+                        : "Stopped before it finished. Take the photo again."
+                }
                 return job
             }
         }
@@ -158,7 +168,18 @@ final class PrintJobManager: ObservableObject {
         job.onDevice = true
         job.progress = PrintProgress(stage: "background", message: "Building on this iPhone", progress: nil)
         jobs.append(job)
-        onDeviceInputs[job.id] = (photo, heightMM)
+        onDeviceInputs[job.id] = .photo(photo, heightMM: heightMM)
+        persist()
+        runOnDevice(job)
+    }
+
+    /// Builds a sketch-to-3D model on the phone with `OnDeviceTripoSR`, with no print server.
+    func startOnDeviceSketch(processed: CGImage, heightMM: Double, name: String) {
+        var job = PrintJob(id: UUID().uuidString, name: name, kind: "sketch", baseURL: PrintService.configuredBaseURL)
+        job.onDevice = true
+        job.progress = PrintProgress(stage: "background", message: "Building on this iPhone", progress: nil)
+        jobs.append(job)
+        onDeviceInputs[job.id] = .sketch(image: processed, heightMM: heightMM)
         persist()
         runOnDevice(job)
     }
@@ -170,8 +191,16 @@ final class PrintJobManager: ObservableObject {
             if let authorize { await authorize() }
             else if notifications { _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) }
             do {
-                let url = try await OnDeviceTripoSR.makeSTL(photo: input.photo, heightMM: input.heightMM) { progress in
-                    Task { @MainActor in self.update(job.id, progress: progress) }
+                let url: URL
+                switch input {
+                case .photo(let photo, let heightMM):
+                    url = try await OnDeviceTripoSR.makeSTL(photo: photo, heightMM: heightMM) { progress in
+                        Task { @MainActor in self.update(job.id, progress: progress) }
+                    }
+                case .sketch(let image, let heightMM):
+                    url = try await OnDeviceTripoSR.makeSTL(processed: image, heightMM: heightMM) { progress in
+                        Task { @MainActor in self.update(job.id, progress: progress) }
+                    }
                 }
                 complete(id: job.id, result: .success(PrintOutput(url: url)))
                 try? FileManager.default.removeItem(at: url)
@@ -216,9 +245,17 @@ final class PrintJobManager: ObservableObject {
 
     func printedModel(for job: PrintJob) -> PrintedModel? {
         job.result.map {
-            PrintedModel(url: $0, sourceScanFileName: job.sourceScanFileName, kind: job.kind == "face" ? .face : .photo,
+            PrintedModel(url: $0, sourceScanFileName: job.sourceScanFileName, kind: Self.scanKind(for: job),
                          optimisationRequested: job.optimise, optimisation: job.optimisation,
                          modelCheck: job.modelCheck, retakeContext: retakeContexts[job.id])
+        }
+    }
+
+    private static func scanKind(for job: PrintJob) -> ScanKind {
+        switch job.kind {
+        case "face": return .face
+        case "sketch": return .sketch
+        default: return .photo
         }
     }
 

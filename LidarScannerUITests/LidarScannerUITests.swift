@@ -1,3 +1,4 @@
+import UIKit
 import XCTest
 
 /// The simulator has no LiDAR or camera, so these cover navigation, the unsupported-device path, the scan library and printing (with a stand-in photo).
@@ -6,11 +7,17 @@ final class LidarScannerUITests: XCTestCase {
         continueAfterFailure = false
     }
 
-    private func launch(_ arguments: [String] = [], usdFixture: Data? = nil) -> XCUIApplication {
+    private func launch(_ arguments: [String] = [], usdFixture: Data? = nil, sketchFixture: Data? = nil, inspectSharedSTL: Bool = false) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-UITestResetScans"] + arguments
+        if inspectSharedSTL {
+            app.launchArguments.append("-UITestInspectSharedSTL")
+        }
         if let usdFixture {
             app.launchEnvironment["UITestUSDZFixture"] = usdFixture.base64EncodedString()
+        }
+        if let sketchFixture {
+            app.launchEnvironment["UITestSketchFixture"] = sketchFixture.base64EncodedString()
         }
         app.launch()
         return app
@@ -25,6 +32,12 @@ final class LidarScannerUITests: XCTestCase {
         XCTAssertTrue(app.buttons["faceScanButton"].exists)
         XCTAssertTrue(app.buttons["myScansLink"].exists)
         XCTAssertEqual(app.staticTexts["scanCount"].label, "0")
+        let space = app.buttons["spaceScanButton"]
+        if !space.isHittable { app.swipeUp() }
+        XCTAssertTrue(space.isHittable)
+        let record = app.buttons["sensorRecordButton"]
+        if !record.isHittable { app.swipeUp() }
+        XCTAssertTrue(record.isHittable)
     }
 
     func testHomeRowsRemainTappableWithRunningPrint() throws {
@@ -55,8 +68,80 @@ final class LidarScannerUITests: XCTestCase {
         for identifier in ["roomScanButton", "objectScanButton", "photoPrintButton", "faceScanButton", "settingsButton", "myScansLink"] {
             XCTAssertTrue(app.buttons[identifier].isHittable, "Home row \(identifier) is blocked by the banner")
         }
+        let record = app.buttons["sensorRecordButton"]
+        if !record.isHittable { app.swipeUp() }
+        XCTAssertTrue(record.isHittable, "Home row sensorRecordButton is blocked by the banner")
         app.buttons["myScansLink"].tap()
         XCTAssertTrue(app.navigationBars["My Scans"].waitForExistence(timeout: 5))
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(app.navigationBars["LiDAR Scanner"].waitForExistence(timeout: 5))
+        let homeList = app.collectionViews.firstMatch
+        XCTAssertTrue(homeList.waitForExistence(timeout: 5))
+        homeList.swipeUp()
+        let space = app.buttons["spaceScanButton"]
+        let rowVisible = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            guard space.exists else { return false }
+            let row = space.frame
+            return !row.isEmpty && homeList.frame.contains(CGPoint(x: row.midX, y: row.midY))
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [rowVisible], timeout: 5), .completed,
+                       "Space Scan row did not scroll into view")
+        XCTAssertTrue(app.scrollViews["printJobBanner"].exists)
+        XCTAssertTrue(space.isHittable, "Home row spaceScanButton is blocked by the banner")
+    }
+
+    func testSketchTo3DRejectsBlankPage() throws {
+        let app = launch(["-UITestSketchFixture"], sketchFixture: try Self.blankSketchPNG())
+        let sketch = app.buttons["sketchButton"]
+        if !sketch.isHittable { app.swipeUp() }
+        XCTAssertTrue(sketch.isHittable)
+        sketch.tap()
+        XCTAssertTrue(app.buttons["buildSketchButton"].waitForExistence(timeout: 10))
+        app.buttons["buildSketchButton"].tap()
+        XCTAssertTrue(app.alerts.firstMatch.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.alerts.staticTexts["No drawing found. Use dark lines on plain paper and fill the frame with the page."].exists)
+        app.buttons["OK"].tap()
+        XCTAssertTrue(app.buttons["buildSketchButton"].waitForExistence(timeout: 5))
+        app.buttons["closeSketchButton"].tap()
+        XCTAssertTrue(app.navigationBars["LiDAR Scanner"].waitForExistence(timeout: 5))
+    }
+
+    /// A plain white page: SketchImageProcessor finds no ink, so Build shows the no-drawing alert.
+    private static func blankSketchPNG() throws -> Data {
+        let width = 200, height = 160
+        let context = try XCTUnwrap(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8,
+                                              bytesPerRow: width, space: CGColorSpaceCreateDeviceGray(),
+                                              bitmapInfo: CGImageAlphaInfo.none.rawValue))
+        context.setFillColor(gray(246))
+        context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        let image = try XCTUnwrap(context.makeImage())
+        return try XCTUnwrap(UIImage(cgImage: image).pngData())
+    }
+
+    private static func gray(_ level: CGFloat) -> CGColor {
+        CGColor(colorSpace: CGColorSpaceCreateDeviceGray(), components: [level / 255, 1])!
+    }
+
+    func testSpaceScanExplainsMissingLiDAR() {
+        // The simulator has no LiDAR, so Space Scan always takes the unsupported path there.
+        let app = launch(["-UITestForceUnsupported"])
+        let space = app.buttons["spaceScanButton"]
+        if !space.isHittable { app.swipeUp() }
+        space.tap()
+        XCTAssertTrue(app.staticTexts["Space Scan Unavailable"].waitForExistence(timeout: 5))
+        app.buttons["closeButton"].tap()
+        XCTAssertTrue(app.navigationBars["LiDAR Scanner"].waitForExistence(timeout: 5))
+    }
+
+    func testSensorRecordingExplainsMissingLiDAR() {
+        // The simulator has no LiDAR, so Sensor Recording always takes the unsupported path there.
+        let app = launch(["-UITestForceUnsupported"])
+        let record = app.buttons["sensorRecordButton"]
+        if !record.isHittable { app.swipeUp() }
+        record.tap()
+        XCTAssertTrue(app.staticTexts["Sensor Recording Unavailable"].waitForExistence(timeout: 5))
+        app.buttons["closeButton"].tap()
+        XCTAssertTrue(app.navigationBars["LiDAR Scanner"].waitForExistence(timeout: 5))
     }
 
     func testRoomScanExplainsMissingLiDAR() {
@@ -101,6 +186,26 @@ final class LidarScannerUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Object Scan Unavailable"].waitForExistence(timeout: 5))
     }
 
+    func testObjectScanShowsSurfaceTypesBeforeCapture() throws {
+        let bundle = Bundle(for: Self.self)
+        let closed = try Data(contentsOf: XCTUnwrap(bundle.url(forResource: "ClosedBox", withExtension: "usdz")))
+        let app = XCUIApplication()
+        app.launchArguments = ["-UITestResetScans", "-UITestFakeObjectCapture", "-UITestFakeObjectSurfacePreview"]
+        app.launchEnvironment["UITestObjectModelFixture"] = closed.base64EncodedString()
+        app.launch()
+
+        startObjectScanFromGuide(in: app)
+        let preview = app.staticTexts["Live Surface Types"]
+        XCTAssertTrue(preview.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Table"].exists)
+        let result = app.staticTexts["gapCheckResult"]
+        XCTAssertFalse(result.exists)
+
+        app.buttons["continueToObjectCapture"].tap()
+        XCTAssertTrue(result.waitForExistence(timeout: 30))
+        XCTAssertFalse(preview.exists)
+    }
+
     func testObjectScanShowsMissingPartAndRescanFillsIt() throws {
         let bundle = Bundle(for: Self.self)
         let open = try Data(contentsOf: XCTUnwrap(bundle.url(forResource: "OpenBox", withExtension: "usdz")))
@@ -111,10 +216,9 @@ final class LidarScannerUITests: XCTestCase {
         app.launchEnvironment["UITestObjectRescanFixture"] = closed.base64EncodedString()
         app.launch()
 
-        app.buttons["objectScanButton"].tap()
-        app.buttons["guideSkipButton"].tap()
+        startObjectScanFromGuide(in: app)
         let title = app.staticTexts["gapTitle"]
-        XCTAssertTrue(title.waitForExistence(timeout: 30))
+        XCTAssertTrue(title.waitForExistence(timeout: 30), "Object Scan did not show its gap review: \(app.debugDescription)")
         XCTAssertEqual(title.label, "1 part wasn't captured")
         XCTAssertTrue(app.staticTexts["gapSummary"].label.contains("on the side, about 13 cm across"))
         XCTAssertTrue(app.otherElements["gapModelView"].exists || app.descendants(matching: .any)["gapModelView"].exists)
@@ -445,10 +549,7 @@ final class LidarScannerUITests: XCTestCase {
     func testBadModelSideCanBeRetakenThenSuggestsWalkAroundScan() throws {
         try requirePrintStub()
         let app = launch(["-UITestFakePhotoCapture", "-UITestFakePitch", "5", "-printBaseURL", Self.stubHost + "/legacy-modelbad", "-printAPIToken", Self.stubToken])
-        app.buttons["photoPrintButton"].tap()
-        app.buttons["takePhotoAndPrintButton"].tap()
-        let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.buttons["Allow"]
-        if allow.waitForExistence(timeout: 3) { allow.tap() }
+        startPhotoPrint(in: app)
         openPrintResult(in: app, timeout: 30)
         let snap = app.buttons["snapModelSide"]
         XCTAssertTrue(snap.waitForExistence(timeout: 30))
@@ -474,7 +575,8 @@ final class LidarScannerUITests: XCTestCase {
 
     func testPhotoPrintSendsPhotoAndHeightAndOpensSTL() throws {
         try requirePrintStub()
-        let app = launch(["-UITestFakePhotoCapture", "-UITestFakePitch", "5", "-printBaseURL", Self.stubURL, "-printAPIToken", Self.stubToken])
+        let app = launch(["-UITestFakePhotoCapture", "-UITestFakePitch", "5", "-printBaseURL", Self.stubURL,
+                          "-printAPIToken", Self.stubToken, "-printOptimise", "NO"])
         app.buttons["photoPrintButton"].tap()
 
         XCTAssertEqual(app.staticTexts["photoHeight"].waitForExistence(timeout: 5) ? app.staticTexts["photoHeight"].label : nil, "Height: 120 mm")
@@ -600,7 +702,8 @@ final class LidarScannerUITests: XCTestCase {
     }
 
     private func printPhoto(baseURL: String) throws {
-        let app = launch(["-UITestFakePhotoCapture", "-UITestFakePitch", "5", "-printBaseURL", baseURL, "-printAPIToken", Self.stubToken])
+        let app = launch(["-UITestFakePhotoCapture", "-UITestFakePitch", "5", "-printBaseURL", baseURL,
+                          "-printAPIToken", Self.stubToken, "-printOptimise", "NO"])
         app.buttons["photoPrintButton"].tap()
         XCTAssertTrue(app.buttons["takePhotoAndPrintButton"].waitForExistence(timeout: 5))
         app.buttons["takePhotoAndPrintButton"].tap()
@@ -665,7 +768,7 @@ final class LidarScannerUITests: XCTestCase {
     /// Needs the stub server: `python3 scripts/print_stub.py` (port 8765).
     func testFaceScanUploadsFaceDepthAndOpensBustSTL() throws {
         try requirePrintStub()
-        let app = launch(["-UITestFakeFaceCapture", "-printBaseURL", Self.stubURL, "-printAPIToken", Self.stubToken])
+        let app = launch(["-UITestFakeFaceCapture", "-printBaseURL", Self.stubURL, "-printAPIToken", Self.stubToken], inspectSharedSTL: true)
         app.buttons["faceScanButton"].tap()
 
         let height = app.staticTexts["bustHeight"]
@@ -675,7 +778,7 @@ final class LidarScannerUITests: XCTestCase {
         XCTAssertEqual(height.label, "Bust height: 110 mm")
         tapCaptureFace(in: app)
 
-        assertShareSheet(in: app, captionPrefix: "Face ", errorAlert: "Couldn't print face", timeout: 15)
+        assertShareSheet(in: app, filenamePrefix: "Face ", errorAlert: "Couldn't print face", timeout: 15)
         attachScreenshot(app, name: "face-stl")
 
         let last = try lastStubRequest()
@@ -691,12 +794,12 @@ final class LidarScannerUITests: XCTestCase {
     /// Turn-your-head capture: the fake head looks front, then turns to ±30° and ±60°, and all five views go up.
     func testTurnHeadFaceScanUploadsEveryView() throws {
         try requirePrintStub()
-        let app = launch(["-UITestFakeFaceCapture", "-faceTurnHeadCapture", "YES", "-printBaseURL", Self.stubURL, "-printAPIToken", Self.stubToken])
+        let app = launch(["-UITestFakeFaceCapture", "-faceTurnHeadCapture", "YES", "-printBaseURL", Self.stubURL, "-printAPIToken", Self.stubToken], inspectSharedSTL: true)
         app.buttons["faceScanButton"].tap()
         XCTAssertTrue(app.buttons["Start Face Scan"].waitForExistence(timeout: 5))
         tapCaptureFace(in: app)
 
-        assertShareSheet(in: app, captionPrefix: "Face ", errorAlert: "Couldn't print face", timeout: 30)
+        assertShareSheet(in: app, filenamePrefix: "Face ", errorAlert: "Couldn't print face", timeout: 30)
         attachScreenshot(app, name: "face-turn-head-stl")
 
         let last = try lastStubRequest()
@@ -711,7 +814,7 @@ final class LidarScannerUITests: XCTestCase {
     /// Print Now finishes a turn-your-head scan early with only the views captured so far.
     func testTurnHeadFaceScanCanPrintEarly() throws {
         try requirePrintStub()
-        let app = launch(["-UITestFakeFaceCapture", "-UITestFakeFaceNoTurn", "-faceTurnHeadCapture", "YES", "-printBaseURL", Self.stubURL, "-printAPIToken", Self.stubToken])
+        let app = launch(["-UITestFakeFaceCapture", "-UITestFakeFaceNoTurn", "-faceTurnHeadCapture", "YES", "-printBaseURL", Self.stubURL, "-printAPIToken", Self.stubToken], inspectSharedSTL: true)
         app.buttons["faceScanButton"].tap()
         tapCaptureFace(in: app)
 
@@ -724,7 +827,7 @@ final class LidarScannerUITests: XCTestCase {
         XCTAssertTrue(printNow.isEnabled)
         printNow.tap()
 
-        assertShareSheet(in: app, captionPrefix: "Face ", errorAlert: "Couldn't print face", timeout: 15)
+        assertShareSheet(in: app, filenamePrefix: "Face ", errorAlert: "Couldn't print face", timeout: 15)
         let last = try lastStubRequest()
         XCTAssertEqual(last["mode"] as? String, "face")
         XCTAssertNil(last["view_count"])
@@ -804,7 +907,7 @@ final class LidarScannerUITests: XCTestCase {
         guard let url = environment["PRINT_LIVE_URL"], let token = environment["PRINT_LIVE_TOKEN"], !url.isEmpty, !token.isEmpty else {
             throw XCTSkip("set TEST_RUNNER_PRINT_LIVE_URL and TEST_RUNNER_PRINT_LIVE_TOKEN to test the live endpoint")
         }
-        let app = launch(["-UITestSeedSampleScans", "-UITestFakePhotoCapture", "-UITestFakePitch", "5", "-printBaseURL", url, "-printAPIToken", token])
+        let app = launch(["-UITestSeedSampleScans", "-UITestFakePhotoCapture", "-UITestFakePitch", "5", "-printBaseURL", url, "-printAPIToken", token], inspectSharedSTL: true)
 
         openMyScans(in: app)
         let printButton = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'print-Object '")).firstMatch
@@ -813,7 +916,7 @@ final class LidarScannerUITests: XCTestCase {
         printButton.tap()
         submitLiveUpload(in: app)
         assertLiveSTLViewer(in: app)
-        assertShareSheet(in: app, captionPrefix: scanName, errorAlert: "Couldn't print scan", timeout: 360, viewerOpen: true)
+        assertShareSheet(in: app, filenamePrefix: scanName, errorAlert: "Couldn't print scan", timeout: 360, viewerOpen: true)
         attachScreenshot(app, name: "live-scan-stl")
         app.otherElements["ActivityListView"].buttons["header.closeButton"].firstMatch.tapIfExists()
         app.swipeDown(velocity: .fast)
@@ -838,7 +941,7 @@ final class LidarScannerUITests: XCTestCase {
         print("[live print] STL viewer opened in \(Int(Date().timeIntervalSince(printStarted))) s after confirmation")
         savePrintScreenshot("live-stl-3d-viewer", app: app)
         try assertLiveSTLLink(baseURL: url, token: token, jobID: jobID)
-        assertShareSheet(in: app, captionPrefix: "Photo ", errorAlert: "Couldn't print photo", timeout: 360, viewerOpen: true)
+        assertShareSheet(in: app, filenamePrefix: "Photo ", errorAlert: "Couldn't print photo", timeout: 360, viewerOpen: true)
         attachScreenshot(app, name: "live-photo-stl")
     }
 
@@ -901,6 +1004,23 @@ final class LidarScannerUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Saved to My Scans"].waitForExistence(timeout: 5))
     }
 
+    private func startObjectScanFromGuide(in app: XCUIApplication) {
+        app.buttons["objectScanButton"].tap()
+        let guide = app.navigationBars["How to scan"]
+        XCTAssertTrue(guide.waitForExistence(timeout: 10), "Object Scan guide did not open")
+        let skip = guide.buttons["guideSkipButton"]
+        waitUntilTappable(skip, message: "Object Scan guide Skip was not tappable")
+        skip.tap()
+        let closed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: guide)
+        XCTAssertEqual(XCTWaiter.wait(for: [closed], timeout: 15), .completed, "Object Scan guide did not close after Skip")
+    }
+
+    private func waitUntilTappable(_ button: XCUIElement, message: String) {
+        XCTAssertTrue(button.waitForExistence(timeout: 5), message)
+        let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isEnabled == true AND isHittable == true"), object: button)
+        XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 10), .completed, message)
+    }
+
     private func startPhotoPrint(in app: XCUIApplication) {
         app.buttons["photoPrintButton"].tap()
         XCTAssertTrue(app.navigationBars["Photo Print"].waitForExistence(timeout: 10))
@@ -922,7 +1042,25 @@ final class LidarScannerUITests: XCTestCase {
     /// Waits for a print job in the banner to finish, then opens its Save / Share sheet.
     private func openPrintResult(in app: XCUIApplication, timeout: TimeInterval) {
         let result = app.buttons["printResultButton"].firstMatch
-        XCTAssertTrue(result.waitForExistence(timeout: timeout), "Print job did not finish")
+        let error = app.staticTexts["printError"].firstMatch
+        let ready = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            result.exists || error.exists
+        }, object: nil)
+        _ = XCTWaiter.wait(for: [ready], timeout: timeout)
+        guard result.exists else {
+            let stage = app.staticTexts["printStage"].firstMatch
+            let review = app.buttons["reviewPrintUpload"].firstMatch
+            if error.exists {
+                XCTFail("Print job failed: \(error.label)")
+            } else if review.exists {
+                XCTFail("Print job is waiting for upload confirmation")
+            } else if stage.exists {
+                XCTFail("Print job did not finish within \(Int(timeout)) s; last stage: \(stage.label)")
+            } else {
+                XCTFail("No print job was visible after \(Int(timeout)) s")
+            }
+            return
+        }
         result.tap()
     }
 
@@ -933,12 +1071,16 @@ final class LidarScannerUITests: XCTestCase {
         share.tap()
     }
 
-    private func assertShareSheet(in app: XCUIApplication, captionPrefix: String, errorAlert: String, timeout: TimeInterval, viewerOpen: Bool = false) {
-        if viewerOpen {
-            app.buttons["Share STL"].tap()
-        } else {
-            tapSharePrintResult(in: app, timeout: timeout)
-        }
+    private func assertShareSheet(in app: XCUIApplication, filenamePrefix: String, errorAlert: String, timeout: TimeInterval, viewerOpen: Bool = false) {
+        if !viewerOpen { openPrintResult(in: app, timeout: timeout) }
+        XCTAssertTrue(app.navigationBars["STL Ready"].waitForExistence(timeout: 5))
+        let file = app.staticTexts["printResultFilename"]
+        XCTAssertTrue(file.waitForExistence(timeout: 5), "The STL viewer did not show a file")
+        let filename = file.label
+        XCTAssertTrue(filename.hasPrefix(filenamePrefix) && filename.hasSuffix(".stl"), "Unexpected STL in the viewer: \(filename)")
+        let share = app.buttons["Share STL"]
+        waitUntilTappable(share, message: "Share STL was not tappable")
+        share.tap()
         let shareSheet = app.otherElements["ActivityListView"]
         let alert = app.alerts[errorAlert]
         let deadline = Date().addingTimeInterval(timeout)
@@ -948,11 +1090,10 @@ final class LidarScannerUITests: XCTestCase {
             return
         }
         XCTAssertTrue(shareSheet.exists, "STL share sheet did not open within \(Int(timeout)) s")
-        // The link preview fills in its caption after the sheet appears, sometimes several seconds later.
-        let caption = shareSheet.descendants(matching: .any)["LP.CaptionBar.TopCaption"]
-        let named = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label BEGINSWITH %@", captionPrefix), object: caption)
-        let result = XCTWaiter.wait(for: [named], timeout: 15)
-        XCTAssertEqual(result, .completed, "Unexpected shared file \(caption.exists ? caption.label : "(no caption)")")
+        let inspection = shareSheet.descendants(matching: .any)
+            .matching(NSPredicate(format: "label BEGINSWITH %@", "Verify shared STL: ")).firstMatch
+        XCTAssertTrue(inspection.waitForExistence(timeout: 15), "Share sheet did not receive a readable STL: \(shareSheet.debugDescription)")
+        XCTAssertEqual(inspection.label, "Verify shared STL: \(filename)")
     }
 
     private func attachScreenshot(_ app: XCUIApplication, name: String) {

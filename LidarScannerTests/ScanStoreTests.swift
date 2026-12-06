@@ -35,11 +35,14 @@ final class ScanStoreTests: XCTestCase {
         let store = ScanStore(directory: directory)
         try Data().write(to: store.newScanURL(kind: .room))
         try Data().write(to: store.newScanURL(kind: .object))
+        let spaceURL = store.newScanURL(kind: .space)
+        try Data().write(to: spaceURL)
         try Data().write(to: directory.appendingPathComponent("notes.txt"))
         store.reload()
-        XCTAssertEqual(store.scans.count, 2)
+        XCTAssertEqual(store.scans.count, 3)
         XCTAssertEqual(store.scans(of: .room).count, 1)
         XCTAssertEqual(store.scans(of: .object).count, 1)
+        XCTAssertEqual(store.scans(of: .space).map(\.url), [spaceURL])
     }
 
     func testDeleteRemovesFile() throws {
@@ -52,6 +55,29 @@ final class ScanStoreTests: XCTestCase {
         XCTAssertEqual(store.scans.count, 1)
         store.deleteAll()
         XCTAssertTrue(store.scans.isEmpty)
+    }
+
+    func testCapturedPointsStayWithSpaceScanAndAreRemovedWhenDeleted() throws {
+        let store = ScanStore(directory: directory)
+        let source = store.newScanURL(kind: .space)
+        try Data().write(to: source)
+        let capture = try XCTUnwrap(PointCloudWriter.captureURL(for: source))
+        let points = [ScanPoint(position: [1, 2, 3], classification: 2)]
+        try PointCloudWriter.writeCapture(points, to: capture)
+
+        let renamed = directory.appendingPathComponent("Renamed.usdz")
+        try FileManager.default.moveItem(at: source, to: renamed)
+        let reloaded = ScanStore(directory: directory)
+        XCTAssertEqual(reloaded.scans.map(\.url), [renamed])
+        XCTAssertEqual(try PointCloudWriter.readCapture(at: capture), points)
+        let restored = directory.appendingPathComponent("Restored.usdz")
+        try FileManager.default.copyItem(at: renamed, to: restored)
+        reloaded.reload()
+
+        try reloaded.delete(XCTUnwrap(reloaded.scans.first { $0.url == renamed }))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: capture.path))
+        try reloaded.delete(XCTUnwrap(reloaded.scans.first { $0.url == restored }))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: capture.path))
     }
 
     func testDeleteRemovesPrintSidecarsSavedAfterScanWasLoaded() throws {

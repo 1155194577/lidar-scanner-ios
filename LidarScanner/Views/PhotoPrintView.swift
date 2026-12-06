@@ -154,6 +154,7 @@ struct PrintResultView: View {
                     STLPreview(url: model.url)
                         .listRowInsets(EdgeInsets())
                     Label(model.url.lastPathComponent, systemImage: "doc")
+                        .accessibilityIdentifier("printResultFilename")
                 }
                 if model.optimisationRequested {
                     Section("Material Savings") {

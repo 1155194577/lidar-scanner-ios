@@ -42,6 +42,54 @@ final class OnDeviceMeshTests: XCTestCase {
         XCTAssertEqual(stl[80..<84], Data([4, 0, 0, 0]))
     }
 
+    func testPreferredQuantizationFollowsDeviceMemory() {
+        // 8 GB-class devices (iPhone 15 Pro / A17 Pro) get full-precision fp16; smaller ones get int8.
+        XCTAssertEqual(OnDeviceModelStore.preferredQuantization(physicalMemory: 8 << 30), "fp16")
+        XCTAssertEqual(OnDeviceModelStore.preferredQuantization(physicalMemory: 7 << 30), "fp16")
+        XCTAssertEqual(OnDeviceModelStore.preferredQuantization(physicalMemory: 6 << 30), "int8")
+        XCTAssertEqual(OnDeviceModelStore.preferredQuantization(physicalMemory: 4 << 30), "int8")
+        XCTAssertEqual(OnDeviceModelStore.fallbackQuantization, "int8")
+    }
+
+    func testDownloadSizeMatchesQuantization() {
+        XCTAssertEqual(OnDeviceModelStore.downloadMB(for: "int8"), 411)
+        XCTAssertEqual(OnDeviceModelStore.downloadMB(for: "fp16"), 822)
+        XCTAssertEqual(OnDeviceModelStore.downloadMB, OnDeviceModelStore.downloadMB(for: OnDeviceModelStore.preferredQuantization))
+    }
+
+    func testMetalMarchingCubesMatchesCPU() throws {
+        guard MetalMarchingCubes.isSupported else { throw XCTSkip("No Metal device on this runner") }
+        let n = 48, radius: Float = 0.5
+        var values = [Float](repeating: 0, count: n * n * n)
+        for x in 0..<n { for y in 0..<n { for z in 0..<n {
+            let p = SIMD3<Float>(Float(x), Float(y), Float(z)) / Float(n - 1) * 2 - 1
+            values[(x * n + y) * n + z] = radius - (p * p).sum().squareRoot()
+        } } }
+        guard let gpu = MetalMarchingCubes.extract(values, resolution: n, isovalue: 0, lower: -1, upper: 1) else {
+            throw XCTSkip("Metal kernels unavailable on this runner")
+        }
+        let cpu = MarchingCubes.extract(values, resolution: n, isovalue: 0, lower: -1, upper: 1)
+        // Same tables and same crossing rule, so the per-cell triangle counts match exactly.
+        XCTAssertEqual(gpu.indices.count, cpu.indices.count)
+        // Winding matches: the un-welded soup has the same signed volume as the welded CPU mesh.
+        XCTAssertEqual(signedVolume(gpu), signedVolume(cpu), accuracy: abs(signedVolume(cpu)) * 0.001)
+        // Same geometry: every GPU soup vertex sits on a CPU welded vertex (a crossing grid edge),
+        // repeated once per incident triangle. Rounding to 1/256 with a one-step tolerance absorbs
+        // the GPU's fused multiply-add differences.
+        func rounded(_ mesh: MarchingCubes.Mesh) -> Set<SIMD3<Float>> {
+            Set(mesh.positions.map { SIMD3(($0.x * 256).rounded(), ($0.y * 256).rounded(), ($0.z * 256).rounded()) })
+        }
+        let cpuPoints = rounded(cpu)
+        for gpuPoint in rounded(gpu) {
+            let hit = (-1...1).contains { dx in
+                (-1...1).contains { dy in
+                    (-1...1).contains { dz in cpuPoints.contains(gpuPoint + SIMD3(Float(dx), Float(dy), Float(dz))) }
+                }
+            }
+            XCTAssertTrue(hit, "GPU vertex \(gpuPoint) has no CPU counterpart")
+        }
+    }
+
     func testPrintJobDecodesWithoutOnDeviceFlag() throws {
         let job = PrintJob(id: "a", name: "Old", kind: "photo", baseURL: "https://print.invalid")
         var json = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(job)) as? [String: Any])

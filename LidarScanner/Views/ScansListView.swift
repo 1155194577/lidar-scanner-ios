@@ -3,13 +3,26 @@ import SwiftUI
 import UIKit
 
 struct ScansListView: View {
+    private enum ExportRequest: Equatable {
+        case stl(ScanFile)
+        case filledSTL(ScanFile)
+        case pointCloud(ScanFile, PointCloudFormat)
+
+        var title: String {
+            switch self {
+            case .stl, .filledSTL: return "STL"
+            case .pointCloud(_, let format): return format.title
+            }
+        }
+    }
+
     @EnvironmentObject private var store: ScanStore
     @EnvironmentObject private var printJobs: PrintJobManager
     @State private var selectedScan: ScanFile?
     @State private var error: (title: String, message: String)?
-    @State private var pendingExport: ScanFile?
-    @State private var pendingFillExport: ScanFile?
+    @State private var pendingExport: ExportRequest?
     @State private var stlFile: STLFile?
+    @State private var pointCloudFile: PointCloudFile?
 
     var body: some View {
         Group {
@@ -25,7 +38,7 @@ struct ScansListView: View {
                     ForEach(ScanKind.allCases) { kind in
                         let scans = store.scans(of: kind)
                         if !scans.isEmpty {
-                            Section(kind.isStandalonePrint ? "\(kind.rawValue)s" : "\(kind.rawValue) Scans") {
+                            Section(kind.isStandalonePrint || kind == .record ? kind.folderName : "\(kind.rawValue) Scans") {
                                 ForEach(scans) { scan in
                                     row(for: scan)
                                 }
@@ -38,40 +51,30 @@ struct ScansListView: View {
                 }
             }
         }
-        .disabled(pendingExport != nil || pendingFillExport != nil)
+        .disabled(pendingExport != nil)
         .navigationTitle("My Scans")
         .onAppear(perform: store.reload)
         .navigationDestination(item: $selectedScan) { scan in
             ScanDetailView(scan: scan)
         }
         .safeAreaInset(edge: .bottom) {
-            if pendingExport != nil || pendingFillExport != nil {
-                ProgressView("Preparing STL…")
+            if let pendingExport {
+                ProgressView("Preparing \(pendingExport.title)…")
                     .padding()
                     .frame(maxWidth: .infinity)
                     .background(.regularMaterial)
             }
         }
         .task(id: pendingExport) {
-            if let scan = pendingExport {
-                await exportSTL(for: scan)
-            }
-        }
-        .task(id: pendingFillExport) {
-            guard let scan = pendingFillExport else { return }
-            defer { pendingFillExport = nil }
-            do {
-                let file = try await MeshHoleFiller.exportFilledSTL(from: scan.url)
-                try Task.checkCancellation()
-                stlFile = file
-            } catch {
-                if !Task.isCancelled {
-                    self.error = ("Couldn't export STL", error.localizedDescription)
-                }
+            if let request = pendingExport {
+                await export(request)
             }
         }
         .sheet(item: $stlFile) { file in
             STLDocumentPicker(file: file) { stlFile = nil }
+        }
+        .sheet(item: $pointCloudFile) { file in
+            ActivityView(items: [file.url]) { pointCloudFile = nil }
         }
         .alert(error?.title ?? "", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
             Button("OK", role: .cancel) {}
@@ -102,7 +105,15 @@ struct ScansListView: View {
             .buttonStyle(.plain)
             .accessibilityIdentifier("scan-\(scan.name)")
 
-            if !scan.kind.isStandalonePrint {
+            if scan.kind == .record {
+                ShareLink(item: scan.url) {
+                    Image(systemName: "square.and.arrow.up")
+                        .foregroundStyle(Color.accentColor)
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel("Share recording ZIP")
+                .accessibilityIdentifier("share-\(scan.name)")
+            } else if !scan.kind.isStandalonePrint {
                 Button {
                     startPrint(scan)
                 } label: {
@@ -118,14 +129,21 @@ struct ScansListView: View {
                         Label("Share USDZ", systemImage: "square.and.arrow.up")
                     }
                     Button {
-                        pendingExport = scan
+                        pendingExport = .stl(scan)
                     } label: {
                         Label("Export as STL", systemImage: "square.and.arrow.down")
                     }
                     Button {
-                        pendingFillExport = scan
+                        pendingExport = .filledSTL(scan)
                     } label: {
                         Label("Export as STL (Fill Holes)", systemImage: "arrow.down.to.line.compact")
+                    }
+                    Menu {
+                        ForEach(PointCloudFormat.allCases, id: \.self) { format in
+                            Button(format.title) { pendingExport = .pointCloud(scan, format) }
+                        }
+                    } label: {
+                        Label("Export Point Cloud", systemImage: "point.3.connected.trianglepath.dotted")
                     }
                     Divider()
                     Button(role: .destructive) {
@@ -169,15 +187,26 @@ struct ScansListView: View {
         }
     }
 
-    private func exportSTL(for scan: ScanFile) async {
+    private func export(_ request: ExportRequest) async {
         defer { pendingExport = nil }
         do {
-            let file = try await STLExporter.export(scan.url)
-            try Task.checkCancellation()
-            stlFile = file
+            switch request {
+            case .stl(let scan):
+                let file = try await STLExporter.export(scan.url)
+                try Task.checkCancellation()
+                stlFile = file
+            case .filledSTL(let scan):
+                let file = try await MeshHoleFiller.exportFilledSTL(from: scan.url)
+                try Task.checkCancellation()
+                stlFile = file
+            case .pointCloud(let scan, let format):
+                let file = try await PointCloudExporter.export(scan.url, format: format)
+                try Task.checkCancellation()
+                pointCloudFile = file
+            }
         } catch {
             if !Task.isCancelled {
-                self.error = ("Couldn't export STL", error.localizedDescription)
+                self.error = ("Couldn't export \(request.title)", error.localizedDescription)
             }
         }
     }
@@ -214,7 +243,13 @@ private struct ScanDetailView: View {
 
     var body: some View {
         List {
-            if !scan.kind.isStandalonePrint {
+            if scan.kind == .record {
+                Section("Recording") {
+                    ShareLink(item: scan.url) {
+                        Label("Share ZIP", systemImage: "square.and.arrow.up")
+                    }
+                }
+            } else if !scan.kind.isStandalonePrint {
                 Section("Source Scan") {
                     Button {
                         previewURL = scan.url
@@ -312,9 +347,9 @@ private struct ScanDetailView: View {
             .accessibilityIdentifier("confirmDeleteScan")
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text(scan.kind.isStandalonePrint
+            Text(scan.kind.isStandalonePrint || scan.kind == .record
                  ? "This permanently deletes the saved file. This cannot be undone."
-                 : "This permanently deletes the scan, its saved STL and its G-code. This cannot be undone.")
+                 : "This permanently deletes the scan, its LiDAR points, saved STL and G-code. This cannot be undone.")
         }
         .quickLookPreview($previewURL)
         .alert(error?.title ?? "", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {

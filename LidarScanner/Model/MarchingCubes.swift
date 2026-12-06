@@ -9,7 +9,8 @@ enum MarchingCubes {
         SIMD3(0, 0, 0), SIMD3(1, 0, 0), SIMD3(1, 1, 0), SIMD3(0, 1, 0),
         SIMD3(0, 0, 1), SIMD3(1, 0, 1), SIMD3(1, 1, 1), SIMD3(0, 1, 1),
     ]
-    private static let edges: [(Int, Int)] = [
+    /// Shared with the Metal kernels, which receive it as a buffer of (a, b) corner-index pairs.
+    static let edges: [(Int, Int)] = [
         (0, 1), (1, 2), (2, 3), (3, 0), (4, 5), (5, 6), (6, 7), (7, 4), (0, 4), (1, 5), (2, 6), (3, 7),
     ]
 
