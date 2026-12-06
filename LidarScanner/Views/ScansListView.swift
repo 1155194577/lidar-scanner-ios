@@ -264,6 +264,15 @@ private struct ScanDetailView: View {
                 }
             }
             if let stl = scan.printedSTLURL {
+                if let colour = scan.printedColourURL {
+                    Section("Colour Model") {
+                        STLPreview(url: stl)
+                            .listRowInsets(EdgeInsets())
+                        ShareLink(item: colour) {
+                            Label("Share Colour Model (GLB)", systemImage: "square.and.arrow.up")
+                        }
+                    }
+                }
                 Section("Saved STL") {
                     Label(stl.lastPathComponent, systemImage: "doc")
                         .accessibilityIdentifier("savedSTLFilename")

@@ -198,6 +198,11 @@ struct PrintResultView: View {
                     } label: {
                         Label("Share STL", systemImage: "square.and.arrow.up")
                     }
+                    if let colour = model.url.existingColourSidecar {
+                        ShareLink(item: colour) {
+                            Label("Share Colour Model (GLB)", systemImage: "square.and.arrow.up")
+                        }
+                    }
                     if FileManager.default.fileExists(atPath: model.url.gcodeSidecar.path) {
                         Button {
                             isSharingGCode = true

@@ -41,6 +41,7 @@ struct ScanFile: Identifiable, Hashable {
     var printedGCodeURL: URL? {
         printedSTLURL.map(\.gcodeSidecar).flatMap { FileManager.default.fileExists(atPath: $0.path) ? $0 : nil }
     }
+    var printedColourURL: URL? { printedSTLURL?.existingColourSidecar }
 }
 
 /// Scans and saved print files live in Documents/Scans and also show up in Files.
@@ -100,7 +101,7 @@ final class ScanStore: ObservableObject {
         }
         let stl = Self.sidecarURL(for: scan.url)
         try Data(contentsOf: source, options: .mappedIfSafe).write(to: stl, options: .atomic)
-        copyGCode(from: source, to: stl)
+        copySidecars(from: source, to: stl)
         reload()
     }
 
@@ -110,14 +111,17 @@ final class ScanStore: ObservableObject {
         try fileManager.createDirectory(at: folder, withIntermediateDirectories: true)
         let destination = uniqueURL(in: folder, name: source.deletingPathExtension().lastPathComponent, extension: "stl")
         try Data(contentsOf: source, options: .mappedIfSafe).write(to: destination, options: .atomic)
-        copyGCode(from: source, to: destination)
+        copySidecars(from: source, to: destination)
         reload()
     }
 
-    private func copyGCode(from sourceSTL: URL, to stl: URL) {
-        try? fileManager.removeItem(at: stl.gcodeSidecar)
-        if fileManager.fileExists(atPath: sourceSTL.gcodeSidecar.path) {
-            try? fileManager.copyItem(at: sourceSTL.gcodeSidecar, to: stl.gcodeSidecar)
+    private func copySidecars(from sourceSTL: URL, to stl: URL) {
+        for (source, destination) in [(sourceSTL.gcodeSidecar, stl.gcodeSidecar),
+                                      (sourceSTL.colourSidecar, stl.colourSidecar)] {
+            try? fileManager.removeItem(at: destination)
+            if fileManager.fileExists(atPath: source.path) {
+                try? fileManager.copyItem(at: source, to: destination)
+            }
         }
     }
 
@@ -174,6 +178,9 @@ final class ScanStore: ObservableObject {
             let gcode = stl.gcodeSidecar
             if fileManager.fileExists(atPath: gcode.path) {
                 try? fileManager.removeItem(at: gcode)
+            }
+            if let colour = stl.existingColourSidecar {
+                try? fileManager.removeItem(at: colour)
             }
         }
         try fileManager.removeItem(at: scan.url)

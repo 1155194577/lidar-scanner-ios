@@ -204,6 +204,7 @@ final class PrintJobManager: ObservableObject {
                 }
                 complete(id: job.id, result: .success(PrintOutput(url: url)))
                 try? FileManager.default.removeItem(at: url)
+                try? FileManager.default.removeItem(at: url.colourSidecar)
             } catch {
                 complete(id: job.id, result: .failure(error))
             }
@@ -468,10 +469,26 @@ final class PrintJobManager: ObservableObject {
 
     enum Transfer { case stream, download }
 
+    func completeDownload(id: String, result: Result<PrintOutput, Error>) async {
+        if case .success(let output) = result, output.hasRemoteColour,
+           let job = jobs.first(where: { $0.id == id && !$0.isFinished }),
+           let service = try? service(job) {
+            // A concurrent foreground stream may also finish the job while this downloads.
+            let staging = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            defer { try? FileManager.default.removeItem(at: staging) }
+            await service.saveColour(jobID: id, to: staging)
+            if jobs.contains(where: { $0.id == id && !$0.isFinished }) {
+                try? FileManager.default.moveItem(at: staging, to: output.url.colourSidecar)
+            }
+        }
+        complete(id: id, result: result, source: .download)
+    }
+
     private func removeTransferFile(_ id: String) {
         let stl = Self.directory.appendingPathComponent(id).appendingPathExtension("stl")
         try? FileManager.default.removeItem(at: stl)
         try? FileManager.default.removeItem(at: stl.gcodeSidecar)
+        try? FileManager.default.removeItem(at: stl.colourSidecar)
     }
 
     func complete(id: String, result: Result<PrintOutput, Error>, source: Transfer = .stream) {
@@ -504,6 +521,9 @@ final class PrintJobManager: ObservableObject {
                 try Data(contentsOf: output.url).write(to: target, options: .atomic)
                 try? FileManager.default.removeItem(at: target.gcodeSidecar)
                 try? FileManager.default.copyItem(at: output.url.gcodeSidecar, to: target.gcodeSidecar)
+                if let colour = output.url.existingColourSidecar {
+                    try? FileManager.default.copyItem(at: colour, to: target.colourSidecar)
+                }
                 jobs[index].result = target
                 jobs[index].optimisation = output.optimisation
                 jobs[index].modelCheck = output.modelCheck
@@ -605,13 +625,16 @@ final class PrintBackgroundDownload: NSObject, URLSessionDownloadDelegate, @unch
         let url = directory.appendingPathComponent(id).appendingPathExtension("stl")
         try data.write(to: url, options: .atomic)
         let report = PrintReport.report(in: http)
-        return PrintOutput(url: url, optimisation: report?.optimise, modelCheck: report?.modelCheck)
+        return PrintOutput(url: url, optimisation: report?.optimise, modelCheck: report?.modelCheck,
+                           hasRemoteColour: report?.colourPreview == true)
     }
 
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
         guard let id = downloadTask.taskDescription else { return }
         let result = Result { try Self.saveResponse(downloadTask.response, file: location, id: id) }
-        Task { @MainActor in PrintJobManager.shared.complete(id: id, result: result, source: .download) }
+        Task { @MainActor in
+            await PrintJobManager.shared.completeDownload(id: id, result: result)
+        }
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {

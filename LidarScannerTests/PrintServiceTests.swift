@@ -134,6 +134,20 @@ final class PrintServiceTests: XCTestCase {
         }
     }
 
+    func testColourPreviewHeaderAndDownloadRoute() throws {
+        let http = try XCTUnwrap(HTTPURLResponse(url: URL(string: "https://print.test/print/job/result")!,
+            statusCode: 200, httpVersion: nil, headerFields: [
+                "Content-Type": "model/stl", "X-Print-Report": #"{"colour_preview":true}"#
+            ]))
+        let report = try XCTUnwrap(PrintReport.report(in: http))
+        XCTAssertTrue(report.colourPreview)
+        XCTAssertFalse(try JSONDecoder().decode(PrintReport.self, from: Data("{}".utf8)).colourPreview)
+        let request = try PrintService(baseURL: "https://print.test", token: "test").jobRequest(id: "job", route: .glb)
+        XCTAssertEqual(request.url?.absoluteString, "https://print.test/print/job/glb")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Accept"), "model/gltf-binary")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer test")
+    }
+
     func testOptimisationIsOptInAndOnlySentOnFinalSubmit() throws {
         let client = try PrintService(baseURL: "http://localhost:8765")
         let input = PrintInput.photo(Data("jpeg".utf8), heightMM: 120)

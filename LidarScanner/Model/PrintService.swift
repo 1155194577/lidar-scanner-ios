@@ -53,13 +53,17 @@ struct PhotoExtraView {
 struct PrintReport: Decodable {
     let optimise: PrintOptimisation?
     let modelCheck: PrintModelCheck?
+    let colourPreview: Bool
 
-    private enum CodingKeys: String, CodingKey { case optimise, modelCheck = "model_check" }
+    private enum CodingKeys: String, CodingKey {
+        case optimise, modelCheck = "model_check", colourPreview = "colour_preview"
+    }
 
     init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         optimise = try? values.decodeIfPresent(PrintOptimisation.self, forKey: .optimise)
         modelCheck = try? values.decodeIfPresent(PrintModelCheck.self, forKey: .modelCheck)
+        colourPreview = (try? values.decode(Bool.self, forKey: .colourPreview)) ?? false
     }
 
     static func report(in response: HTTPURLResponse) -> PrintReport? {
@@ -76,11 +80,17 @@ struct PrintOutput {
     let url: URL
     var optimisation: PrintOptimisation? = nil
     var modelCheck: PrintModelCheck? = nil
+    var hasRemoteColour = false
 }
 
 extension URL {
     /// The server's Creality K1C PLA G-code for an STL is kept beside it as `<name>.gcode`.
     var gcodeSidecar: URL { deletingPathExtension().appendingPathExtension("gcode") }
+
+    var colourSidecar: URL { deletingPathExtension().appendingPathExtension("glb") }
+    var existingColourSidecar: URL? {
+        FileManager.default.fileExists(atPath: colourSidecar.path) ? colourSidecar : nil
+    }
 }
 
 /// What gets sent to the print endpoint: a scan's mesh, a single photo plus the LiDAR-measured object height, or a TrueDepth face for a bust.
@@ -491,13 +501,14 @@ struct PrintService {
         FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("PrintUploads", isDirectory: true)
     }
 
-    enum JobRoute: String { case events = "", result, gcode }
+    enum JobRoute: String { case events = "", result, gcode, glb }
 
     func jobRequest(id: String, route: JobRoute = .events) -> URLRequest {
         var url = endpoint.appendingPathComponent(id)
         if !route.rawValue.isEmpty { url.appendPathComponent(route.rawValue) }
         var request = URLRequest(url: url, timeoutInterval: route == .result ? 86400 : 600)
-        let accept = ["": "application/x-ndjson", "result": "model/stl", "gcode": "text/x-gcode"][route.rawValue]
+        let accept = ["": "application/x-ndjson", "result": "model/stl", "gcode": "text/x-gcode",
+                      "glb": "model/gltf-binary"][route.rawValue]
         request.setValue(accept, forHTTPHeaderField: "Accept")
         if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
         return request
@@ -537,7 +548,21 @@ struct PrintService {
         if transfer.sliced {
             await saveGCode(signedURL: transfer.gcodeURL, jobID: jobID ?? transfer.jobID, to: url.gcodeSidecar)
         }
+        try? FileManager.default.removeItem(at: url.colourSidecar)
+        if report?.colourPreview == true, let id = jobID ?? transfer.jobID {
+            await saveColour(jobID: id, to: url.colourSidecar)
+        }
         return PrintOutput(url: url, optimisation: report?.optimise, modelCheck: report?.modelCheck)
+    }
+
+    func saveColour(jobID: String, to file: URL) async {
+        var request = jobRequest(id: jobID, route: .glb)
+        request.timeoutInterval = 20
+        guard let (download, response) = try? await session.download(for: request) else { return }
+        defer { try? FileManager.default.removeItem(at: download) }
+        guard let http = response as? HTTPURLResponse, http.statusCode == 200, http.mimeType == "model/gltf-binary",
+              let data = try? Data(contentsOf: download, options: .mappedIfSafe) else { return }
+        try? data.write(to: file, options: .atomic)
     }
 
     /// Best effort: the STL stands on its own when the server didn't slice the model.
