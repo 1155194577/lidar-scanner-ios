@@ -204,6 +204,7 @@ final class OnDeviceModelStore: ObservableObject {
     private var task: Task<Void, Never>?
     private var progress: [Int: (written: Int64, expected: Int64)] = [:]
     private var activeDownloadMB = 0
+    private var downloadAttempt = 0
 
     nonisolated static var directory: URL {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -258,7 +259,11 @@ final class OnDeviceModelStore: ObservableObject {
     }
 
     private func install(quantization: String) async throws {
+        downloadAttempt += 1
+        let attempt = downloadAttempt
+        progress = [:]
         activeDownloadMB = Self.downloadMB(for: quantization)
+        state = .downloading(0)
         let staging = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         defer { try? FileManager.default.removeItem(at: staging) }
         let session = URLSession(configuration: .default)
@@ -275,7 +280,7 @@ final class OnDeviceModelStore: ObservableObject {
                 group.addTask {
                     let request = URLRequest(url: item.asset)
                     let tracker = ProgressTracker { written, expected in
-                        Task { @MainActor in self.record(index, written: written, expected: expected) }
+                        Task { @MainActor in self.record(index, attempt: attempt, written: written, expected: expected) }
                     }
                     let (file, response) = try await session.download(for: request, delegate: tracker)
                     guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
@@ -306,8 +311,8 @@ final class OnDeviceModelStore: ObservableObject {
         }
     }
 
-    private func record(_ index: Int, written: Int64, expected: Int64) {
-        guard case .downloading = state else { return }
+    private func record(_ index: Int, attempt: Int, written: Int64, expected: Int64) {
+        guard attempt == downloadAttempt, case .downloading = state else { return }
         progress[index] = (written, max(expected, written))
         let total = progress.values.reduce(0) { $0 + $1.written }
         let size = max(Int64(activeDownloadMB) << 20, progress.values.reduce(0) { $0 + $1.expected })
