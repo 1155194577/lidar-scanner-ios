@@ -107,7 +107,7 @@ final class SensorRecordingTests: XCTestCase {
         XCTAssertThrowsError(try RecordingArchive.publish(directory: working, to: destination) { _, _ in
             throw CocoaError(.fileWriteOutOfSpace)
         }) {
-            guard let error = $0 as? RecordingArchive.ZIPFailure else {
+            guard let error = $0 as? RecordingArchive.RecoveryError else {
                 return XCTFail("Unexpected error: \($0)")
             }
             XCTAssertFalse(error.recoveryDirectory.lastPathComponent.hasPrefix("."))
@@ -143,6 +143,32 @@ final class SensorRecordingTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: recovered.appendingPathComponent("video.mp4")), Data("fixture".utf8))
         XCTAssertTrue(FileManager.default.fileExists(atPath: unrelated.path))
         XCTAssertTrue(FileManager.default.fileExists(atPath: archive.path))
+    }
+
+    func testLaunchRecoversCompleteSourceStreamsFromInterruptedAlignment() throws {
+        let scans = try makeDirectory()
+        defer { try? FileManager.default.removeItem(at: scans) }
+        let working = try RecordingArchive.makeWorkingDirectory(in: scans)
+        let writer = try RecordingBundleWriter(directory: working)
+        let video = Data("finalized video".utf8)
+        try video.write(to: working.appendingPathComponent("video.mp4"))
+        writer.write(frame(101), depth: RecordingDepth(values: [1], confidence: nil, width: 1, height: 1))
+        writer.writeLocations([fix(102)], in: 100...140)
+        let partial = working.appendingPathComponent("aligned.jsonl")
+        try Data("{".utf8).write(to: partial)
+        XCTAssertThrowsError(try writer.finalize(summary(frameCount: 1)))
+
+        RecordingArchive.reconcileAbandonedWork(in: scans)
+
+        XCTAssertFalse(FileManager.default.fileExists(atPath: working.path))
+        let recovered = scans.appendingPathComponent("Recovered Recording \(working.lastPathComponent)", isDirectory: true)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: recovered.appendingPathComponent("aligned.jsonl").path))
+        XCTAssertEqual(try Data(contentsOf: recovered.appendingPathComponent("video.mp4")), video)
+        let frames: [SensorFrame] = try readLines("metadata.jsonl", from: recovered)
+        let locations: [SensorLocation] = try readLines("gps.jsonl", from: recovered)
+        XCTAssertEqual(frames.map(\.unixTime), [101])
+        XCTAssertNil(frames.first?.gps)
+        XCTAssertEqual(locations.map(\.unixTime), [102])
     }
 
     func testNewScanURLUsesRecordingPrefix() {

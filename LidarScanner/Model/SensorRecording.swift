@@ -179,6 +179,7 @@ struct RecordingDepth {
 /// Used on the recording I/O queue once capture starts.
 final class RecordingBundleWriter {
     static let summaryFilename = "summary.json"
+    static let alignmentFilename = "aligned.jsonl"
 
     private let directory: URL
     private let metadataURL: URL
@@ -255,11 +256,12 @@ final class RecordingBundleWriter {
         summary.depthHeight = depthWriter.height
         if !fixes.isEmpty {
             fixes.sort { $0.unixTime < $1.unixTime }
-            try alignMetadata()
             summary.startLocation = fixes.first
             summary.endLocation = fixes.last
         }
+        // The summary marks complete source streams, not completion of GPS alignment.
         try encoder.encode(summary).write(to: directory.appendingPathComponent(Self.summaryFilename), options: .atomic)
+        if !fixes.isEmpty { try alignMetadata() }
     }
 
     func close() {
@@ -278,7 +280,7 @@ final class RecordingBundleWriter {
     }
 
     private func alignMetadata() throws {
-        let alignedURL = directory.appendingPathComponent("aligned.jsonl")
+        let alignedURL = directory.appendingPathComponent(Self.alignmentFilename)
         let output = try openRecordingFile(at: alignedURL)
         let input = try FileHandle(forReadingFrom: metadataURL)
 
@@ -298,8 +300,9 @@ final class RecordingBundleWriter {
         guard pending.isEmpty else { throw RecordingFileError.incompleteMetadata }
         try output.close()
         try input.close()
-        try FileManager.default.removeItem(at: metadataURL)
-        try FileManager.default.moveItem(at: alignedURL, to: metadataURL)
+        guard rename(alignedURL.path, metadataURL.path) == 0 else {
+            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+        }
     }
 
     private func nearestLocation(to time: Double) -> SensorLocation? {
@@ -340,40 +343,46 @@ enum RecordingArchive {
         let legacy = (try? files.contentsOfDirectory(at: scans, includingPropertiesForKeys: Array(keys))) ?? []
         for entry in staged {
             guard let values = try? entry.resourceValues(forKeys: keys) else { continue }
-            if values.isDirectory == true, let id = UUID(uuidString: entry.lastPathComponent) {
-                reconcileCapture(entry, id: id, in: scans)
+            if values.isDirectory == true, UUID(uuidString: entry.lastPathComponent) != nil {
+                reconcileCapture(entry, in: scans)
             } else if values.isRegularFile == true, entry.pathExtension == "zip",
                       UUID(uuidString: entry.deletingPathExtension().lastPathComponent) != nil {
                 try? files.removeItem(at: entry)
             }
         }
         for entry in legacy where entry.lastPathComponent.hasPrefix(".") {
-            guard let id = UUID(uuidString: String(entry.lastPathComponent.dropFirst())),
+            guard UUID(uuidString: String(entry.lastPathComponent.dropFirst())) != nil,
                   (try? entry.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true,
                   files.fileExists(atPath: entry.appendingPathComponent("metadata.jsonl").path),
                   files.fileExists(atPath: entry.appendingPathComponent("gps.jsonl").path) else { continue }
-            reconcileCapture(entry, id: id, in: scans)
+            reconcileCapture(entry, in: scans)
         }
     }
 
-    private static func reconcileCapture(_ directory: URL, id: UUID, in scans: URL) {
+    @discardableResult
+    static func reconcileCapture(_ directory: URL, in scans: URL) -> URL? {
         let files = FileManager.default
-        guard let names = try? files.contentsOfDirectory(atPath: directory.path) else { return }
-        // Finalization writes the summary atomically, after closing all the streams.
-        if names.contains(RecordingBundleWriter.summaryFilename) {
-            let recovery = scans.appendingPathComponent("Recovered Recording \(id.uuidString)", isDirectory: true)
-            try? files.moveItem(at: directory, to: recovery)
-        } else {
+        guard let names = try? files.contentsOfDirectory(atPath: directory.path) else { return directory }
+        guard names.contains(RecordingBundleWriter.summaryFilename) else {
             try? files.removeItem(at: directory)
+            return nil
         }
+        try? files.removeItem(at: directory.appendingPathComponent(RecordingBundleWriter.alignmentFilename))
+        let name = directory.lastPathComponent.trimmingCharacters(in: CharacterSet(charactersIn: "."))
+        let recovery = scans.appendingPathComponent("Recovered Recording \(name)", isDirectory: true)
+        return (try? files.moveItem(at: directory, to: recovery)) == nil ? directory : recovery
     }
 
-    struct ZIPFailure: LocalizedError {
+    struct RecoveryError: LocalizedError {
+        let operation: String
         let underlying: Error
         let recoveryDirectory: URL
 
         var errorDescription: String? {
-            "Couldn't create the ZIP: \(underlying.localizedDescription) The recording files were kept in Scans/\(recoveryDirectory.lastPathComponent)."
+            let parts = recoveryDirectory.pathComponents
+            let location = parts.lastIndex(of: "Scans").map { parts[$0...].joined(separator: "/") }
+                ?? recoveryDirectory.lastPathComponent
+            return "Couldn't \(operation): \(underlying.localizedDescription) The recording files were kept in \(location)."
         }
     }
 
@@ -385,7 +394,7 @@ enum RecordingArchive {
             let recovery = destination.deletingLastPathComponent()
                 .appendingPathComponent("\(name) (Unbundled \(directory.lastPathComponent))", isDirectory: true)
             let keptAt = (try? FileManager.default.moveItem(at: directory, to: recovery)) == nil ? directory : recovery
-            throw ZIPFailure(underlying: error, recoveryDirectory: keptAt)
+            throw RecoveryError(operation: "create the ZIP", underlying: error, recoveryDirectory: keptAt)
         }
         try? FileManager.default.removeItem(at: directory)
     }

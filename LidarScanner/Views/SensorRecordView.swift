@@ -228,7 +228,10 @@ final class SensorRecordingSession: NSObject, ObservableObject, ARSessionDelegat
                         try bundleWriter.finalize(summary)
                     } catch {
                         bundleWriter.close()
-                        try? FileManager.default.removeItem(at: directory)
+                        if let recovery = RecordingArchive.reconcileCapture(directory, in: destination.deletingLastPathComponent()) {
+                            throw RecordingArchive.RecoveryError(operation: "finish the recording", underlying: error,
+                                                                 recoveryDirectory: recovery)
+                        }
                         throw error
                     }
                     try RecordingArchive.publish(directory: directory, to: destination, zip: RecordingZip.zip)
