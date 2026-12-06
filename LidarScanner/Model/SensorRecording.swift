@@ -289,6 +289,30 @@ final class RecordingBundleWriter {
     }
 }
 
+enum RecordingArchive {
+    struct ZIPFailure: LocalizedError {
+        let underlying: Error
+        let recoveryDirectory: URL
+
+        var errorDescription: String? {
+            "Couldn't create the ZIP: \(underlying.localizedDescription) The recording files were kept in Scans/\(recoveryDirectory.lastPathComponent)."
+        }
+    }
+
+    static func publish(directory: URL, to destination: URL, zip: (URL, URL) throws -> Void) throws {
+        do {
+            try zip(directory, destination)
+        } catch {
+            let name = destination.deletingPathExtension().lastPathComponent
+            let recovery = destination.deletingLastPathComponent()
+                .appendingPathComponent("\(name) (Unbundled \(directory.lastPathComponent))", isDirectory: true)
+            let keptAt = (try? FileManager.default.moveItem(at: directory, to: recovery)) == nil ? directory : recovery
+            throw ZIPFailure(underlying: error, recoveryDirectory: keptAt)
+        }
+        try? FileManager.default.removeItem(at: directory)
+    }
+}
+
 /// Zips a recording directory with the system's coordinated-copy zip support, so the bundle
 /// (video, depth, metadata, GPS log) is one shareable file in My Scans.
 enum RecordingZip {

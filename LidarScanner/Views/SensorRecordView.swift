@@ -174,8 +174,8 @@ final class SensorRecordingSession: NSObject, ObservableObject, ARSessionDelegat
 
     func startRecording() {
         guard view != nil, phase == .idle else { return }
-        let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("Recording-\(UUID().uuidString)", isDirectory: true)
+        let directory = store.directory
+            .appendingPathComponent(".\(UUID().uuidString)", isDirectory: true)
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
             self.directory = directory
@@ -219,16 +219,18 @@ final class SensorRecordingSession: NSObject, ObservableObject, ARSessionDelegat
         adaptor = nil
         writer.finishWriting { [weak self] in
             ioQueue.async {
-                defer {
-                    bundleWriter.close()
-                    try? FileManager.default.removeItem(at: directory)
-                }
                 let result = Result {
-                    guard writer.status == .completed else {
-                        throw writer.error ?? RecordingFileError.missingOutput("video.mp4")
+                    do {
+                        guard writer.status == .completed else {
+                            throw writer.error ?? RecordingFileError.missingOutput("video.mp4")
+                        }
+                        try bundleWriter.finalize(summary)
+                    } catch {
+                        bundleWriter.close()
+                        try? FileManager.default.removeItem(at: directory)
+                        throw error
                     }
-                    try bundleWriter.finalize(summary)
-                    try RecordingZip.zip(directory: directory, to: destination)
+                    try RecordingArchive.publish(directory: directory, to: destination, zip: RecordingZip.zip)
                 }
                 Task { @MainActor [weak self] in
                     guard let self else { return }

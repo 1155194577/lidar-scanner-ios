@@ -66,6 +66,27 @@ final class SensorRecordingTests: XCTestCase {
         XCTAssertEqual(store.scans(of: .record).first?.url.pathExtension.lowercased(), "zip")
     }
 
+    func testOutOfSpaceDuringZIPKeepsFinalizedFiles() throws {
+        let parent = try makeDirectory()
+        defer { try? FileManager.default.removeItem(at: parent) }
+        let working = parent.appendingPathComponent(".capture", isDirectory: true)
+        try FileManager.default.createDirectory(at: working, withIntermediateDirectories: false)
+        let video = Data("finalized video".utf8)
+        try video.write(to: working.appendingPathComponent("video.mp4"))
+        let destination = parent.appendingPathComponent("Recording test.zip")
+
+        XCTAssertThrowsError(try RecordingArchive.publish(directory: working, to: destination) { _, _ in
+            throw CocoaError(.fileWriteOutOfSpace)
+        }) {
+            guard let error = $0 as? RecordingArchive.ZIPFailure else {
+                return XCTFail("Unexpected error: \($0)")
+            }
+            XCTAssertFalse(error.recoveryDirectory.lastPathComponent.hasPrefix("."))
+            XCTAssertEqual(try? Data(contentsOf: error.recoveryDirectory.appendingPathComponent("video.mp4")), video)
+        }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: destination.path))
+    }
+
     func testNewScanURLUsesRecordingPrefix() {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         let store = ScanStore(directory: directory)
