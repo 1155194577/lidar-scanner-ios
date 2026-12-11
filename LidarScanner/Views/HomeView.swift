@@ -3,6 +3,7 @@ import SwiftUI
 struct HomeView: View {
     @EnvironmentObject private var store: ScanStore
     @State private var activeMode: ScanKind?
+    @State private var showsObjectDistance = false
     @State private var showsSettings = false
 
     var body: some View {
@@ -81,6 +82,12 @@ struct HomeView: View {
                         subtitle: "Record video with per-frame timestamps, GPS, camera pose and LiDAR depth, saved as one bundle.",
                         identifier: "sensorRecordButton", compact: compact
                     ) { activeMode = .record }
+                    ModeRow(
+                        systemImage: "viewfinder",
+                        title: "Object Distance",
+                        subtitle: "See live LiDAR depth and measure the distance to people, cats and dogs.",
+                        identifier: "objectDistanceButton", compact: compact
+                    ) { showsObjectDistance = true }
                 }
             }
             .navigationTitle("LiDAR Scanner")
@@ -96,11 +103,21 @@ struct HomeView: View {
                 }
             }
         }
-        .printJobBanner(visible: activeMode == nil && !showsSettings)
+        .printJobBanner(visible: activeMode == nil && !showsObjectDistance && !showsSettings)
         .sheet(isPresented: $showsSettings) { SettingsView().printJobBanner() }
         .fullScreenCover(item: $activeMode, onDismiss: store.reload) { kind in
             ScanModeView(kind: kind)
                 .printJobBanner()
+        }
+        .fullScreenCover(isPresented: $showsObjectDistance) {
+            Group {
+                if DeviceSupport.objectDistance {
+                    ObjectDistanceView()
+                } else {
+                    UnsupportedView(feature: "Object Distance", requirement: "an iPhone or iPad with a LiDAR sensor")
+                }
+            }
+            .printJobBanner()
         }
     }
 }

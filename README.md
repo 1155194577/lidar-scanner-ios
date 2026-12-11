@@ -1,12 +1,13 @@
 # LiDAR Scanner for iOS
 
-An iPhone app that makes 3D scans with the LiDAR sensor and the camera. It has two modes:
+An iPhone app that uses the camera and LiDAR sensor for 3D scanning, recording and live measurements.
 
 | Mode | Framework | Output |
 | --- | --- | --- |
 | **Room Scan** | [RoomPlan](https://developer.apple.com/documentation/roomplan) | A parametric 3D model of a room: walls, doors, windows and furniture. |
 | **Object Scan** | [Object Capture](https://developer.apple.com/documentation/realitykit/objectcapturesession) + on-device `PhotogrammetrySession` | A textured, photoreal 3D model of an object you walk around. |
 | **Sensor Recording** | [ARKit](https://developer.apple.com/documentation/arkit) + [AVFoundation](https://developer.apple.com/documentation/avfoundation) + Core Location | A raw sensor bundle: video, LiDAR depth, camera pose and GPS per frame. |
+| **Object Distance** | ARKit + [Vision](https://developer.apple.com/documentation/vision) | A live camera view with LiDAR depth points and distance labels for people, cats and dogs. |
 
 Scans are saved as USDZ files under **My Scans**, where you can view them in 3D / AR (Quick Look), share them, print them, or delete them. They also appear in the Files app under *On My iPhone > LiDAR Scanner > Scans*.
 
@@ -34,6 +35,7 @@ Apps signed with a free Personal Team expire after 7 days; reconnect the phone a
 
 ## Using it
 
+- **Object Distance:** point the rear camera at a person, cat or dog. The live boxes show the detected class, detection confidence and the median of reliable LiDAR depth samples inside each box, in metres. If no reliable samples are available, the box shows **No depth**. Use the grid button to show or hide the projected depth points (pink is near, cyan is far). Nothing is saved or uploaded.
 - **Room Scan:** tap *Room Scan*, walk slowly around the room pointing the phone at walls, floor and furniture, tap **Done**, then **Save Scan**.
 - **Photo Print:** point the phone at an object, tap where it sits on the surface, then tap its top. The app measures the height with LiDAR; tap **Take Photo & Print** to send one photo, that frame's LiDAR depth map and camera intrinsics, and the height to the print server. The server builds the full shape from the photo and fits it to the LiDAR depth of the visible side for true size and pose. Before printing, the app asks the server to check the shot; if the phone points more than 30° down, the background is cluttered or the object is cut off, it shows why with **Retake** or **Print Anyway**. If the check fails or takes over 45 s, it prints straight away.
 - **Face Scan:** needs Face ID (the front TrueDepth camera). Hold the phone at arm's length, look straight at the screen, set the bust height (default 100 mm) and tap **Capture Face & Print**. The app sends the front-camera photo, its TrueDepth depth map, the camera and face poses and the ARKit face mesh with `mode=face`; the print server fills in the back of the head and returns a bust STL. Save the bust to keep it under **Face Prints** in My Scans, or share the STL. With **Settings → Face Scan → Turn-your-head capture** on (off by default; needs a print server with multi-view face support), tap **Start Face Scan**, look straight ahead, then slowly turn your head left and right as prompted: the app captures up to five views (front, about 30° and 60° each way) from the same AR session and uploads the extras as `view_count` plus `view_<i>_*` fields, so the server only has to guess the back of the head. **Print Now** prints with the views captured so far.
