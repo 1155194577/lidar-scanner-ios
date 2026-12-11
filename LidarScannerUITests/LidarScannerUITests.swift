@@ -152,6 +152,18 @@ final class LidarScannerUITests: XCTestCase {
         XCTAssertTrue(app.buttons["roomScanButton"].waitForExistence(timeout: 5))
     }
 
+    func testObjectDistanceExplainsMissingLiDAR() {
+        let app = launch(["-UITestForceUnsupported"])
+        let distance = app.buttons["objectDistanceButton"]
+        if !distance.isHittable { app.swipeUp() }
+        if !distance.isHittable { app.swipeUp() }
+        XCTAssertTrue(distance.isHittable)
+        distance.tap()
+        XCTAssertTrue(app.staticTexts["Object Distance Unavailable"].waitForExistence(timeout: 5))
+        app.buttons["closeButton"].tap()
+        XCTAssertTrue(app.navigationBars["LiDAR Scanner"].waitForExistence(timeout: 5))
+    }
+
     func testObjectScanExplainsMissingLiDAR() {
         let app = launch(["-UITestForceUnsupported"])
         app.buttons["objectScanButton"].tap()

@@ -43,6 +43,12 @@ enum DeviceSupport {
                 && ARWorldTrackingConfiguration.supportsFrameSemantics(.sceneDepth))
     }
 
+    @MainActor
+    static var objectDistance: Bool {
+        !LaunchArguments.contains(LaunchArguments.forceUnsupported)
+            && ARWorldTrackingConfiguration.supportsFrameSemantics(.sceneDepth)
+    }
+
     /// Face Scan reads depth from the front TrueDepth (Face ID) camera.
     @MainActor
     static var faceScan: Bool {
