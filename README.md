@@ -19,6 +19,19 @@ Delete a scan in **My Scans** by swiping its row left, choosing **Delete** in th
 
 **Requirements:** an iPhone or iPad Pro with LiDAR (iPhone 12 Pro or newer) on iOS 17 or later. Object Scan also needs an A14 chip or newer. The app opens on other devices and the simulator, but scanning shows an "unavailable" screen there.
 
+## Try it in a browser
+
+Every CI run builds the app for the **iOS Simulator** and uploads it as the `LidarScanner-simulator` artifact. To run the app in a web browser with no Mac or iPhone:
+
+1. Open the repo's **Actions** tab, click the latest CI run on `main`, and download the **LidarScanner-simulator** artifact from the *Artifacts* section (needs a GitHub login).
+2. Unzip it — you get `LidarScanner.app`.
+3. Go to [appetize.io](https://appetize.io/upload) and drag `LidarScanner.app` onto the upload area (the free tier needs no account; an account keeps the app between sessions).
+4. Pick an iPhone model and tap **Run** — the app boots in the browser and you can tap through it like a real simulator.
+
+**What works in a browser:** the home screen, My Scans library, Settings, print-server configuration and the Sketch to 3D photo flow's interface. **What cannot work without real hardware:** anything that needs the LiDAR sensor or ARKit (Room/Object/Space/Photo/Face Scan show their "unavailable" screens, and the browser session has no camera). For full testing, install on an iPhone as described below.
+
+The same artifact also runs in any local iOS Simulator via `xcodebuild` or by dragging it onto a simulator window. Paid cloud-device services like **BrowserStack App Live** can also load the app, but they need an Apple-signed .ipa and a paid plan; Appetize with the unsigned simulator build is the free path.
+
 ## Install on your iPhone with a free Apple ID
 
 You need a Mac with Xcode 16 or newer. No paid developer account is needed.

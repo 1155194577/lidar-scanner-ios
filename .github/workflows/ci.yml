@@ -58,6 +58,33 @@ jobs:
             grep -E 'error:|Test Case .* failed' "$test_log" || true
           fi
 
+  simulator-build:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select Xcode
+        run: |
+          XCODE=$(ls -d /Applications/Xcode_*.app | grep -E 'Xcode_[0-9.]+\.app$' | sort -V | tail -n 1)
+          sudo xcode-select -s "$XCODE"
+          xcodebuild -version
+      - name: Build Release for the iOS Simulator (unsigned)
+        run: |
+          xcodebuild build -project LidarScanner.xcodeproj -scheme LidarScanner \
+            -configuration Release -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO
+      - name: Zip the simulator app
+        run: |
+          cd build/Build/Products/Release-iphonesimulator
+          test -d LidarScanner.app
+          zip -qry "${{ github.workspace }}/LidarScanner-simulator.zip" LidarScanner.app
+      - name: Upload simulator app
+        uses: actions/upload-artifact@v4
+        with:
+          name: LidarScanner-simulator
+          path: LidarScanner-simulator.zip
+          retention-days: 14
+
   device-archive:
     runs-on: macos-15
     timeout-minutes: 15
