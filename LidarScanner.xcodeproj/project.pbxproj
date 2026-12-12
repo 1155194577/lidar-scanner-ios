@@ -11,6 +11,7 @@
 		0DC82092F32565199032FEAF /* ObjectScanGuideView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E49C636CBB0CB09E509412FD /* ObjectScanGuideView.swift */; };
 		12815EA379B5AEFDD3A4FB57 /* STLPreview.swift in Sources */ = {isa = PBXBuildFile; fileRef = 17B0A8367A49E6E815818FED /* STLPreview.swift */; };
 		15A21CE618630EE491C5B685 /* ObjectScanView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 186B1783B50F7042BF77067E /* ObjectScanView.swift */; };
+		1A2B3C4D5E6F708192A3B4C5 /* ObjectWalkCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A2B3C4D5E6F708192A3B4C6 /* ObjectWalkCard.swift */; };
 		1C66531BCFA58EDA3570944E /* ClosedBox.usdz in Resources */ = {isa = PBXBuildFile; fileRef = 43298E611FFF7901945110E5 /* ClosedBox.usdz */; };
 		2C2970A3478BF16445404766 /* KeychainStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4ADE67AD7F6A66051B9B8B61 /* KeychainStore.swift */; };
 		2D785FF7AB729514C260F05A /* ObjectScanCoachingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 745B90CA011A00DEC61B996E /* ObjectScanCoachingTests.swift */; };
@@ -72,6 +73,7 @@
 		7A3B9C2D4E5F61728394A5B6 /* SensorRecording.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A3B9C2D4E5F61728394A5B7 /* SensorRecording.swift */; };
 		7A3B9C2D4E5F61728394A5B8 /* SensorRecordView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8B4C0D3E5F6A728394A5B6C7 /* SensorRecordView.swift */; };
 		8B4C0D3E5F6A728394A5B6C8 /* SensorRecordingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8B4C0D3E5F6A728394A5B6C9 /* SensorRecordingTests.swift */; };
+		1A2B3C4D5E6F708192A3B4C7 /* WalkGuidanceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A2B3C4D5E6F708192A3B4C8 /* WalkGuidanceTests.swift */; };
 		AC60900F97BD408682D25D0B /* SpaceScanCapture.swift in Sources */ = {isa = PBXBuildFile; fileRef = FABB388338D3400B994706A9 /* SpaceScanCapture.swift */; };
 		3E5310044E444A8D9C8C954F /* ScanMeshOverlay.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6CCBBC1A92374F6A8EA8B977 /* ScanMeshOverlay.swift */; };
 		26F727169743481189761844 /* SpaceScanCoverage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1CD12D2DA7494C72997F1EC8 /* SpaceScanCoverage.swift */; };
@@ -106,6 +108,7 @@
 		1327490574893FDE679AF73E /* LaunchArguments.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaunchArguments.swift; sourceTree = "<group>"; };
 		17B0A8367A49E6E815818FED /* STLPreview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = STLPreview.swift; sourceTree = "<group>"; };
 		186B1783B50F7042BF77067E /* ObjectScanView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ObjectScanView.swift; sourceTree = "<group>"; };
+		1A2B3C4D5E6F708192A3B4C6 /* ObjectWalkCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ObjectWalkCard.swift; sourceTree = "<group>"; };
 		3E4B9C6E706A7F0A1044D1D6 /* PrintServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrintServiceTests.swift; sourceTree = "<group>"; };
 		4030F8493820551CA06FD224 /* PhotoPrintView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoPrintView.swift; sourceTree = "<group>"; };
 		43298E611FFF7901945110E5 /* ClosedBox.usdz */ = {isa = PBXFileReference; lastKnownFileType = file.usdz; path = ClosedBox.usdz; sourceTree = "<group>"; };
@@ -122,6 +125,7 @@
 		7A3B9C2D4E5F61728394A5B7 /* SensorRecording.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SensorRecording.swift; sourceTree = "<group>"; };
 		8B4C0D3E5F6A728394A5B6C7 /* SensorRecordView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SensorRecordView.swift; sourceTree = "<group>"; };
 		8B4C0D3E5F6A728394A5B6C9 /* SensorRecordingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SensorRecordingTests.swift; sourceTree = "<group>"; };
+		1A2B3C4D5E6F708192A3B4C8 /* WalkGuidanceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WalkGuidanceTests.swift; sourceTree = "<group>"; };
 		FABB388338D3400B994706A9 /* SpaceScanCapture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpaceScanCapture.swift; sourceTree = "<group>"; };
 		6CCBBC1A92374F6A8EA8B977 /* ScanMeshOverlay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScanMeshOverlay.swift; sourceTree = "<group>"; };
 		1CD12D2DA7494C72997F1EC8 /* SpaceScanCoverage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpaceScanCoverage.swift; sourceTree = "<group>"; };
@@ -198,6 +202,7 @@
 				BCF0FBC0C7EE44BFA9FB55CF /* ScanSurfaceClassTests.swift */,
 				2ACA967EFF39408AAB0BD3B5 /* SpaceScanTests.swift */,
 				8B4C0D3E5F6A728394A5B6C9 /* SensorRecordingTests.swift */,
+				1A2B3C4D5E6F708192A3B4C8 /* WalkGuidanceTests.swift */,
 				A1B2C3D4E5F60718293A4B5C /* RoomPlanExporterTests.swift */,
 				B8D6A3F1C9E4057D2A6B8F3C /* SketchImageProcessorTests.swift */,
 				DAF2A85F7D7E839B808E7602 /* STLExporterTests.swift */,
@@ -218,6 +223,7 @@
 				DD8AD7350CCC2FCAA21E7D9F /* ModelGapView.swift */,
 				E49C636CBB0CB09E509412FD /* ObjectScanGuideView.swift */,
 				186B1783B50F7042BF77067E /* ObjectScanView.swift */,
+				1A2B3C4D5E6F708192A3B4C6 /* ObjectWalkCard.swift */,
 				4030F8493820551CA06FD224 /* PhotoPrintView.swift */,
 				D816C91F3745899FFA9D5632 /* PrintJobBanner.swift */,
 				474EFC4CD927A9D944F26D00 /* PrintUploadPreview.swift */,
@@ -497,6 +503,7 @@
 				A04325EBDB113FADD45FEF26 /* ObjectScanCoaching.swift in Sources */,
 				0DC82092F32565199032FEAF /* ObjectScanGuideView.swift in Sources */,
 				15A21CE618630EE491C5B685 /* ObjectScanView.swift in Sources */,
+				1A2B3C4D5E6F708192A3B4C5 /* ObjectWalkCard.swift in Sources */,
 				96506DE04905D6C3933F26AA /* PhotoPrintView.swift in Sources */,
 				87F1D42B3348073E27952807 /* PrintJobBanner.swift in Sources */,
 				8D24E52EA9DBE0905CAD9F8B /* PrintJobManager.swift in Sources */,
@@ -548,6 +555,7 @@
 				666421B7E32D44D7848F9B5E /* ScanSurfaceClassTests.swift in Sources */,
 				90C88F6B551F4C46B2C9F177 /* SpaceScanTests.swift in Sources */,
 				8B4C0D3E5F6A728394A5B6C8 /* SensorRecordingTests.swift in Sources */,
+				1A2B3C4D5E6F708192A3B4C7 /* WalkGuidanceTests.swift in Sources */,
 				E1A9C5B7D3F8026A4C9E1B5D /* SketchImageProcessorTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
