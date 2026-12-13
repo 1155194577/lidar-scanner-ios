@@ -17,4 +17,4 @@ node --test worker.test.mjs
 
 Choose a strong random upload token, keep it out of the repository and distribute it only to people allowed to upload. Use a different token for other deployments.
 
-`POST /api/upload` requires `Authorization: Bearer <token>`. Upload a raw file with the `X-Model-Format` header, or use multipart fields named `glb`, `usdz`, `obj`, or `stl` (at most one file per format). The request limit is 40 MiB total including multipart overhead. The response contains `{id, url}`. Open the URL (`/m/<id>`) in a browser; it loads the files from `/f/<id>/model.<format>`.
+`POST /api/upload` requires `Authorization: Bearer <token>`. Upload a raw file with the `X-Model-Format` header, or use multipart fields named `glb`, `usdz`, `obj`, or `stl` (at most one file per format). The request limit is 40 MiB total including multipart overhead. Files that fail a format check return HTTP 415; OBJ uploads must include a vertex within the first 64 KiB. The response contains `{id, url}`. Open the URL (`/m/<id>`) in a browser; it loads the files from `/f/<id>/model.<format>`.

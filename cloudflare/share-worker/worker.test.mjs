@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import worker from "./worker.mjs";
+
+const glbFixture = Buffer.from("676c54460200000018000000040000004a534f4e7b7d2020", "hex");
+const usdzFixture = readFileSync(new URL("../../TestFixtures/ClosedBox.usdz", import.meta.url));
+const objFixture = "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n";
+const asciiSTLFixture = "solid triangle\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 1 0 0\nvertex 0 1 0\nendloop\nendfacet\nendsolid triangle\n";
+const binarySTLFixture = Buffer.alloc(134);
+binarySTLFixture.writeUInt32LE(1, 80);
 
 function fixture() {
   const origin = "https://viewer.example";
@@ -24,8 +32,8 @@ function fixture() {
 test("multipart upload makes one public viewer and both assets with the right types", async () => {
   const { origin, request, headers } = fixture();
   const body = new FormData();
-  body.append("glb", new Blob(["glb fixture"]), "<script>.glb");
-  body.append("usdz", new Blob(["usdz fixture"]), "scan.usdz");
+  body.append("glb", new Blob([glbFixture]), "<script>.glb");
+  body.append("usdz", new Blob([usdzFixture]), "scan.usdz");
   const uploaded = await request("/api/upload", { method: "POST", headers, body });
   assert.equal(uploaded.status, 201);
   const { id, url } = await uploaded.json();
@@ -39,18 +47,18 @@ test("multipart upload makes one public viewer and both assets with the right ty
   const glb = await request(`/f/${id}/model.glb`);
   assert.equal(glb.headers.get("Content-Type"), "model/gltf-binary");
   assert.equal(glb.headers.get("Access-Control-Allow-Origin"), "*");
-  assert.equal(await glb.text(), "glb fixture");
+  assert.deepEqual(Buffer.from(await glb.arrayBuffer()), glbFixture);
   const usdz = await request(`/f/${id}/model.usdz`, { method: "HEAD" });
   assert.equal(usdz.headers.get("Content-Type"), "model/vnd.usdz+zip");
-  assert.equal(usdz.headers.get("Content-Length"), "12");
+  assert.equal(usdz.headers.get("Content-Length"), String(usdzFixture.length));
   assert.equal(await usdz.text(), "");
 });
 
 test("raw formats are supported and models without USDZ do not offer Quick Look", async () => {
   const { request, headers } = fixture();
-  for (const format of ["obj", "stl"]) {
+  for (const [format, body] of [["obj", objFixture], ["stl", asciiSTLFixture], ["stl", binarySTLFixture]]) {
     const uploaded = await request("/api/upload", {
-      method: "POST", headers: { ...headers, "X-Model-Format": format }, body: "mesh fixture",
+      method: "POST", headers: { ...headers, "X-Model-Format": format }, body,
     });
     assert.equal(uploaded.status, 201);
     const { id } = await uploaded.json();
@@ -59,6 +67,21 @@ test("raw formats are supported and models without USDZ do not offer Quick Look"
     assert.equal((await request(`/f/${id}/model.${format}`)).headers.get("Content-Type"), "model/" + format);
     assert.equal((await request(`/f/${id}/manifest.json`)).status, 404);
   }
+});
+
+test("rejects mislabeled bytes before storing any files", async () => {
+  const { request, headers, objects } = fixture();
+  for (const format of ["glb", "usdz", "obj", "stl"]) {
+    const response = await request("/api/upload", {
+      method: "POST", headers: { ...headers, "X-Model-Format": format }, body: "Just plain text, not a model.",
+    });
+    assert.equal(response.status, 415);
+  }
+  const body = new FormData();
+  body.append("glb", new Blob([glbFixture]), "valid.glb");
+  body.append("usdz", new Blob([glbFixture]), "wrong.usdz");
+  assert.equal((await request("/api/upload", { method: "POST", headers, body })).status, 415);
+  assert.equal(objects.size, 0);
 });
 
 test("rejects missing/wrong tokens, unsupported formats, and malformed multipart", async () => {

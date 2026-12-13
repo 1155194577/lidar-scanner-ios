@@ -80,9 +80,31 @@ async function readUpload(request) {
   return files;
 }
 
+async function matchesFormat(format, file) {
+  const header = new DataView(await file.slice(0, 84).arrayBuffer());
+  switch (format) {
+    case "glb":
+      return header.byteLength >= 12 && header.getUint32(0) === 0x676c5446 &&
+        header.getUint32(4, true) === 2 && header.getUint32(8, true) === file.size;
+    case "usdz":
+      return header.byteLength >= 30 && header.getUint32(0) === 0x504b0304;
+    case "stl":
+      if (header.byteLength === 84 && 84 + 50 * header.getUint32(80, true) === file.size) return true;
+      return /^\s*solid(?:[ \t][^\r\n]*)?\r?\n[ \t\r\n]*facet[ \t]+normal[ \t]+/i.test(await file.slice(0, 65536).text());
+    case "obj":
+      return /^[ \t]*v(?:[ \t]+[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?){3}(?=[ \t\r\n]|$)/im.test(
+        await file.slice(0, 65536).text());
+    default:
+      return false;
+  }
+}
+
 async function upload(request, env) {
   if (!await authorized(request, env.UPLOAD_TOKEN)) return failure(401, "An upload token is required.");
   const files = await readUpload(request);
+  for (const [format, file] of files) {
+    if (!await matchesFormat(format, file)) return failure(415, `File does not match the ${format.toUpperCase()} format.`);
+  }
   const id = crypto.randomUUID().replaceAll("-", "");
   const written = [];
   try {
