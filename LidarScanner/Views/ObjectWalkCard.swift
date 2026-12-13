@@ -16,10 +16,11 @@ enum WalkGuidance {
     }
 
     /// Arrow angle around the object: one full turn per roughly one scan pass of photos.
+    /// Not wrapped to 0..<360, so the animated arrow keeps turning forward past each full turn.
     static func arrowDegrees(shotsTaken: Int, maximumShots: Int) -> Double {
         guard maximumShots > 0 else { return 0 }
         let orbit = max(8, maximumShots / 3)
-        return Double(shotsTaken % orbit) / Double(orbit) * 360
+        return Double(shotsTaken) / Double(orbit) * 360
     }
 
     /// "12 / 100 photos" style progress line.

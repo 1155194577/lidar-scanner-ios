@@ -32,14 +32,17 @@ final class WalkGuidanceTests: XCTestCase {
                        "Follow the on-screen steps")
     }
 
-    func testArrowSweepsOneTurnPerOrbitAndStaysStable() {
+    func testArrowSweepsOneTurnPerOrbitAndKeepsTurningForward() {
         // 100 maximum shots -> ~33 shots per orbit, so shot 10 sits a third of the way round.
         XCTAssertEqual(WalkGuidance.arrowDegrees(shotsTaken: 10, maximumShots: 100),
                        Double(10) / 33.0 * 360, accuracy: 0.001)
-        // The angle wraps instead of growing without bound.
+        // One orbit later the arrow points the same way, one full forward turn on, so the
+        // animation never spins backwards when a turn completes.
         let first = WalkGuidance.arrowDegrees(shotsTaken: 10, maximumShots: 100)
-        let wrapped = WalkGuidance.arrowDegrees(shotsTaken: 43, maximumShots: 100)
-        XCTAssertEqual(first, wrapped, accuracy: 0.001)
+        let nextTurn = WalkGuidance.arrowDegrees(shotsTaken: 43, maximumShots: 100)
+        XCTAssertEqual(nextTurn - first, 360, accuracy: 0.001)
+        XCTAssertGreaterThan(WalkGuidance.arrowDegrees(shotsTaken: 33, maximumShots: 100),
+                             WalkGuidance.arrowDegrees(shotsTaken: 32, maximumShots: 100))
         // Degenerate maximum still yields a valid angle.
         XCTAssertEqual(WalkGuidance.arrowDegrees(shotsTaken: 5, maximumShots: 0), 0)
     }
