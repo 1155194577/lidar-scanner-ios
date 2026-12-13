@@ -34,21 +34,6 @@ struct SettingsView: View {
                     Text("Print uploads the scan to \(endpointPreview). You can save the returned STL in My Scans or share it with a slicer app. The token is sent as a Bearer token and kept in the Keychain.")
                 }
                 Section {
-                    TextField("Share server URL", text: $shareBaseURL)
-                        .keyboardType(.URL)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                    Button("Reset Share Server to Default") { shareBaseURL = ScanShareService.defaultBaseURL }
-                        .disabled(shareBaseURL == ScanShareService.defaultBaseURL)
-                    if let account = ScanShareService.tokenAccount(for: shareBaseURL) {
-                        ShareTokenField(account: account).id(account)
-                    }
-                } header: {
-                    Text("Online Sharing")
-                } footer: {
-                    Text("Share Online uploads your model to this server. Anyone with the viewer link can view and download the model. The upload token is kept in the Keychain.")
-                }
-                Section {
                     Toggle("Save print material", isOn: $optimise)
                         .accessibilityIdentifier("printOptimiseToggle")
                 } header: {
@@ -72,6 +57,21 @@ struct SettingsView: View {
                     Text("Face Scan")
                 } footer: {
                     Text("Face Scan also captures your head turned left and right, so the print server only has to guess the back of the head. Needs a print server with multi-view face support.")
+                }
+                Section {
+                    TextField("Share server URL", text: $shareBaseURL)
+                        .keyboardType(.URL)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                    Button("Reset Share Server to Default") { shareBaseURL = ScanShareService.defaultBaseURL }
+                        .disabled(shareBaseURL == ScanShareService.defaultBaseURL)
+                    if let account = ScanShareService.tokenAccount(for: shareBaseURL) {
+                        ShareTokenField(account: account).id(account)
+                    }
+                } header: {
+                    Text("Online Sharing")
+                } footer: {
+                    Text("Share Online uploads your model to this server. Anyone with the viewer link can view and download the model. The upload token is kept in the Keychain.")
                 }
             }
             .navigationTitle("Settings")
