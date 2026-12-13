@@ -32,7 +32,7 @@ struct ObjectScanView: View {
                 ObjectCaptureView(session: session)
                     .ignoresSafeArea()
                     .overlay(alignment: .topTrailing) {
-                        if session.state == .capturing {
+                        if session.state == .capturing && model.rescanHole == nil {
                             WalkGuidanceCard(session: session)
                                 .padding(.top, 64)
                                 .padding(.trailing, 12)
