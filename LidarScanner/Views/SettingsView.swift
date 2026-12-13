@@ -9,7 +9,6 @@ struct SettingsView: View {
     @ObservedObject private var onDeviceModel = OnDeviceModelStore.shared
     @State private var printToken = KeychainStore.read(PrintService.tokenKey) ?? ""
     @AppStorage(ScanShareService.baseURLKey) private var shareBaseURL = ScanShareService.defaultBaseURL
-    @State private var shareToken = KeychainStore.read(ScanShareService.tokenKey) ?? ""
 
     var body: some View {
         NavigationStack {
@@ -41,12 +40,9 @@ struct SettingsView: View {
                         .autocorrectionDisabled()
                     Button("Reset Share Server to Default") { shareBaseURL = ScanShareService.defaultBaseURL }
                         .disabled(shareBaseURL == ScanShareService.defaultBaseURL)
-                    SecureField("Upload token", text: $shareToken)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .onChange(of: shareToken) { _, token in
-                            KeychainStore.write(token.trimmingCharacters(in: .whitespacesAndNewlines), account: ScanShareService.tokenKey)
-                        }
+                    if let account = ScanShareService.tokenAccount(for: shareBaseURL) {
+                        ShareTokenField(account: account).id(account)
+                    }
                 } header: {
                     Text("Online Sharing")
                 } footer: {
@@ -111,5 +107,24 @@ struct SettingsView: View {
 
     private var endpointPreview: String {
         (try? PrintService(baseURL: printBaseURL).endpoint.absoluteString) ?? "<server>/print"
+    }
+}
+
+private struct ShareTokenField: View {
+    let account: String
+    @State private var token: String
+
+    init(account: String) {
+        self.account = account
+        _token = State(initialValue: KeychainStore.read(account) ?? "")
+    }
+
+    var body: some View {
+        SecureField("Upload token", text: Binding(get: { token }, set: { value in
+            token = value
+            KeychainStore.write(value.trimmingCharacters(in: .whitespacesAndNewlines), account: account)
+        }))
+        .textInputAutocapitalization(.never)
+        .autocorrectionDisabled()
     }
 }

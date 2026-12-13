@@ -5,23 +5,33 @@ import FoundationNetworking
 
 struct ScanShareService {
     static let baseURLKey = "scanShareBaseURL"
-    static let tokenKey = "scanShareUploadToken"
     static let defaultBaseURL = "https://lidar-scan-share.1155194577.workers.dev"
     private static let limit = 40 * 1024 * 1024
     private static let formats = ["glb", "usdz", "obj", "stl"]
 
     private let endpoint: URL
     private let token: String
+
     init(baseURL: String, token: String?) throws {
-        guard let base = URL(string: baseURL.trimmingCharacters(in: .whitespacesAndNewlines)),
-              base.scheme?.lowercased() == "https", base.host != nil,
-              base.user == nil, base.password == nil, base.query == nil, base.fragment == nil else {
+        guard let base = Self.serverURL(baseURL) else {
             throw ShareError.invalidServer
         }
         guard let token = token?.trimmingCharacters(in: .whitespacesAndNewlines), !token.isEmpty,
               token.rangeOfCharacter(from: .whitespacesAndNewlines) == nil else { throw ShareError.missingToken }
         self.endpoint = base.appendingPathComponent("api").appendingPathComponent("upload")
         self.token = token
+    }
+
+    static func tokenAccount(for baseURL: String) -> String? {
+        guard let server = serverURL(baseURL), let host = server.host?.lowercased() else { return nil }
+        return "scanShareUploadToken:https://\(host):\(server.port ?? 443)"
+    }
+
+    private static func serverURL(_ input: String) -> URL? {
+        guard let url = URL(string: input.trimmingCharacters(in: .whitespacesAndNewlines)),
+              url.scheme?.lowercased() == "https", let host = url.host, !host.isEmpty,
+              url.user == nil, url.password == nil, url.query == nil, url.fragment == nil else { return nil }
+        return url
     }
 
     func upload(_ files: [URL]) async throws -> URL {

@@ -24,7 +24,9 @@ struct OnlineShareButton: View {
             guard uploading else { return }
             defer { uploading = false }
             do {
-                let service = try ScanShareService(baseURL: baseURL, token: KeychainStore.read(ScanShareService.tokenKey))
+                let server = baseURL
+                let token = ScanShareService.tokenAccount(for: server).flatMap(KeychainStore.read)
+                let service = try ScanShareService(baseURL: server, token: token)
                 let url = try await service.upload(files)
                 try Task.checkCancellation()
                 link = Link(url: url)

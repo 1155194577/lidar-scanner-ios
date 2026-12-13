@@ -64,6 +64,15 @@ final class ScanShareServiceTests: XCTestCase {
         }
     }
 
+    func testUploadTokenAccountsUseHTTPSOriginOnly() throws {
+        let original = try XCTUnwrap(ScanShareService.tokenAccount(for: "https://example.com"))
+        XCTAssertEqual(original, ScanShareService.tokenAccount(for: " HTTPS://EXAMPLE.COM:443/path "))
+        XCTAssertNotEqual(original, ScanShareService.tokenAccount(for: "https://other.example.com"))
+        XCTAssertNotEqual(original, ScanShareService.tokenAccount(for: "https://example.com:8443"))
+        XCTAssertNil(ScanShareService.tokenAccount(for: "http://example.com"))
+        XCTAssertNil(ScanShareService.tokenAccount(for: "https://example.com@other.example.com"))
+    }
+
     private func withFiles(_ body: (URL) throws -> Void) throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
