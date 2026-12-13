@@ -76,13 +76,14 @@ jobs:
       - name: Zip the simulator app
         run: |
           cd build/Build/Products/Release-iphonesimulator
-          test -d LidarScanner.app
-          zip -qry "${{ github.workspace }}/LidarScanner-simulator.zip" LidarScanner.app
+          test -f LidarScanner.app/Info.plist
+          zip -qry "${{ github.workspace }}/LidarScanner.app.zip" LidarScanner.app
       - name: Upload simulator app
         uses: actions/upload-artifact@v4
         with:
           name: LidarScanner-simulator
-          path: LidarScanner-simulator.zip
+          path: LidarScanner.app.zip
+          compression-level: 0
           retention-days: 14
 
   device-archive:
