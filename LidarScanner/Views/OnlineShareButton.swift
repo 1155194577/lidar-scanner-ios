@@ -3,6 +3,7 @@ import UIKit
 
 struct OnlineShareButton: View {
     let files: [URL]
+    var optionalSTL: URL? = nil
     @AppStorage(ScanShareService.baseURLKey) private var baseURL = ScanShareService.defaultBaseURL
     @State private var uploading = false
     @State private var link: Link?
@@ -27,7 +28,7 @@ struct OnlineShareButton: View {
                 let server = baseURL
                 let token = ScanShareService.tokenAccount(for: server).flatMap(KeychainStore.read)
                 let service = try ScanShareService(baseURL: server, token: token)
-                let url = try await service.upload(files)
+                let url = try await service.upload(files, optionalSTL: optionalSTL)
                 try Task.checkCancellation()
                 link = Link(url: url)
             } catch {

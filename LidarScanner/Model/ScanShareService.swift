@@ -34,13 +34,13 @@ struct ScanShareService {
         return url
     }
 
-    func upload(_ files: [URL]) async throws -> URL {
+    func upload(_ files: [URL], optionalSTL: URL? = nil) async throws -> URL {
         let boundary = "ScanShare-" + UUID().uuidString
         var request = URLRequest(url: endpoint)
         request.httpMethod = "POST"
         request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
         request.setValue("multipart/form-data; boundary=" + boundary, forHTTPHeaderField: "Content-Type")
-        request.httpBody = try Self.multipart(files: files, boundary: boundary)
+        request.httpBody = try Self.multipart(files: files, optionalSTL: optionalSTL, boundary: boundary)
         let (data, response) = try await Self.send(request)
         guard let http = response as? HTTPURLResponse else { throw ShareError.invalidResponse }
         switch http.statusCode {
@@ -59,11 +59,12 @@ struct ScanShareService {
         return result.url
     }
 
-    static func multipart(files: [URL], boundary: String) throws -> Data {
+    static func multipart(files: [URL], optionalSTL: URL? = nil, boundary: String) throws -> Data {
         guard !files.isEmpty else { throw ShareError.invalidModel }
+        let closing = "--\(boundary)--\r\n"
         var data = Data()
         var included = Set<String>()
-        for file in files {
+        for (index, file) in (files + [optionalSTL].compactMap { $0 }).enumerated() {
             let format = file.pathExtension.lowercased()
             guard file.isFileURL, formats.contains(format), included.insert(format).inserted else {
                 throw ShareError.invalidModel
@@ -71,15 +72,16 @@ struct ScanShareService {
             let info = try file.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey])
             guard info.isRegularFile == true, let size = info.fileSize, size > 0 else { throw ShareError.invalidModel }
             let header = "--\(boundary)\r\nContent-Disposition: form-data; name=\"\(format)\"; filename=\"model.\(format)\"\r\nContent-Type: application/octet-stream\r\n\r\n"
-            guard size <= limit - data.count - header.utf8.count - 2 else { throw ShareError.tooLarge }
+            guard size <= limit - data.count - header.utf8.count - 2 - closing.utf8.count else {
+                if index == files.count { break }
+                throw ShareError.tooLarge
+            }
             let bytes = try Data(contentsOf: file, options: .mappedIfSafe)
             guard bytes.count == size else { throw ShareError.invalidModel }
             data.append(contentsOf: header.utf8)
             data.append(bytes)
             data.append(contentsOf: "\r\n".utf8)
         }
-        let closing = "--\(boundary)--\r\n"
-        guard data.count + closing.utf8.count <= limit else { throw ShareError.tooLarge }
         data.append(contentsOf: closing.utf8)
         return data
     }

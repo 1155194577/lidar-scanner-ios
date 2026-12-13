@@ -64,6 +64,24 @@ final class ScanShareServiceTests: XCTestCase {
         }
     }
 
+    func testOptionalSTLIsIncludedOnlyWhenMultipartBodyFits() throws {
+        try withFiles { directory in
+            let usdz = directory.appendingPathComponent("scan.usdz")
+            let stl = directory.appendingPathComponent("print.stl")
+            try Data("USDZ".utf8).write(to: usdz)
+            try Data("STL".utf8).write(to: stl)
+            let boundary = "boundary"
+            let primary = try ScanShareService.multipart(files: [usdz], boundary: boundary)
+            let combined = try ScanShareService.multipart(files: [usdz], optionalSTL: stl, boundary: boundary)
+            XCTAssertTrue(String(decoding: combined, as: UTF8.self).contains("filename=\"model.stl\""))
+
+            let handle = try FileHandle(forWritingTo: stl)
+            try handle.truncate(atOffset: UInt64(40 * 1024 * 1024 - combined.count + 4))
+            try handle.close()
+            XCTAssertEqual(try ScanShareService.multipart(files: [usdz], optionalSTL: stl, boundary: boundary), primary)
+        }
+    }
+
     func testUploadTokenAccountsUseHTTPSOriginOnly() throws {
         let original = try XCTUnwrap(ScanShareService.tokenAccount(for: "https://example.com"))
         XCTAssertEqual(original, ScanShareService.tokenAccount(for: " HTTPS://EXAMPLE.COM:443/path "))
