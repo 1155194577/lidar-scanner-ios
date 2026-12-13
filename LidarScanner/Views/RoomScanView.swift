@@ -68,13 +68,18 @@ struct RoomScanView: View {
                 .controlSize(.large)
             }
         case .saved(let url):
-            HStack {
-                Button("View in 3D") { savedURL = url }
+            VStack {
+                OnlineShareButton(files: [url])
                     .buttonStyle(.bordered)
-                Button("New Scan") { controller.start() }
-                    .buttonStyle(.bordered)
-                Button("Close") { dismiss() }
-                    .buttonStyle(.borderedProminent)
+                    .id(url)
+                HStack {
+                    Button("View in 3D") { savedURL = url }
+                        .buttonStyle(.bordered)
+                    Button("New Scan") { controller.start() }
+                        .buttonStyle(.bordered)
+                    Button("Close") { dismiss() }
+                        .buttonStyle(.borderedProminent)
+                }
             }
             .controlSize(.large)
         case .failed(let message):

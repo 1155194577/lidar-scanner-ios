@@ -151,6 +151,7 @@ struct PrintResultView: View {
 
     var body: some View {
         let colour = printJobs.colourPreview(for: model.url)
+        let source = model.sourceScan?.url ?? store.scans.first { $0.url.lastPathComponent == model.sourceScanFileName }?.url
         NavigationStack {
             List {
                 Section {
@@ -189,6 +190,7 @@ struct PrintResultView: View {
                     }
                 }
                 Section {
+                    OnlineShareButton(files: [model.url] + [colour, source].compactMap { $0 })
                     if isSaved {
                         Label("Saved to My Scans", systemImage: "checkmark.circle")
                             .foregroundStyle(.secondary)

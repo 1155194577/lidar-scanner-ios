@@ -233,6 +233,11 @@ private struct ScanDetailView: View {
 
     var body: some View {
         List {
+            if scan.kind != .record {
+                Section {
+                    OnlineShareButton(files: [scan.url] + [scan.printedColourURL].compactMap { $0 })
+                }
+            }
             if scan.kind == .record {
                 Section("Recording") {
                     ShareLink(item: scan.url) {

@@ -8,6 +8,8 @@ struct SettingsView: View {
     @AppStorage(OnDeviceTripoSR.enabledKey) private var onDevicePrint = false
     @ObservedObject private var onDeviceModel = OnDeviceModelStore.shared
     @State private var printToken = KeychainStore.read(PrintService.tokenKey) ?? ""
+    @AppStorage(ScanShareService.baseURLKey) private var shareBaseURL = ScanShareService.defaultBaseURL
+    @State private var shareToken = KeychainStore.read(ScanShareService.tokenKey) ?? ""
 
     var body: some View {
         NavigationStack {
@@ -31,6 +33,24 @@ struct SettingsView: View {
                     Text("Print Server")
                 } footer: {
                     Text("Print uploads the scan to \(endpointPreview). You can save the returned STL in My Scans or share it with a slicer app. The token is sent as a Bearer token and kept in the Keychain.")
+                }
+                Section {
+                    TextField("Share server URL", text: $shareBaseURL)
+                        .keyboardType(.URL)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                    Button("Reset Share Server to Default") { shareBaseURL = ScanShareService.defaultBaseURL }
+                        .disabled(shareBaseURL == ScanShareService.defaultBaseURL)
+                    SecureField("Upload token", text: $shareToken)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .onChange(of: shareToken) { _, token in
+                            KeychainStore.write(token.trimmingCharacters(in: .whitespacesAndNewlines), account: ScanShareService.tokenKey)
+                        }
+                } header: {
+                    Text("Online Sharing")
+                } footer: {
+                    Text("Share Online uploads your model to this server. Anyone with the viewer link can view and download the model. The upload token is kept in the Keychain.")
                 }
                 Section {
                     Toggle("Save print material", isOn: $optimise)

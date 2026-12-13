@@ -72,6 +72,9 @@ struct SpaceScanView: View {
             Button("View in 3D") { previewURL = url }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
+            OnlineShareButton(files: [url])
+                .buttonStyle(.bordered)
+                .id(url)
         case .failed(let message):
             Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 64)).foregroundStyle(.orange)
             Text(message).multilineTextAlignment(.center)

@@ -7,6 +7,9 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		F10000000000000000000001 /* ScanShareService.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000002 /* ScanShareService.swift */; };
+		F10000000000000000000003 /* OnlineShareButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000004 /* OnlineShareButton.swift */; };
+		F10000000000000000000005 /* ScanShareServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000006 /* ScanShareServiceTests.swift */; };
 		09C8BBAB72BE69BBDE73BED8 /* OpenBox.usdz in Resources */ = {isa = PBXBuildFile; fileRef = 9798F21055C5CDEBEF097AA8 /* OpenBox.usdz */; };
 		0DC82092F32565199032FEAF /* ObjectScanGuideView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E49C636CBB0CB09E509412FD /* ObjectScanGuideView.swift */; };
 		12815EA379B5AEFDD3A4FB57 /* STLPreview.swift in Sources */ = {isa = PBXBuildFile; fileRef = 17B0A8367A49E6E815818FED /* STLPreview.swift */; };
@@ -100,6 +103,9 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		F10000000000000000000002 /* ScanShareService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScanShareService.swift; sourceTree = "<group>"; };
+		F10000000000000000000004 /* OnlineShareButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnlineShareButton.swift; sourceTree = "<group>"; };
+		F10000000000000000000006 /* ScanShareServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScanShareServiceTests.swift; sourceTree = "<group>"; };
 		07EE6C86D82B1C9CBE223D48 /* LidarScannerUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = LidarScannerUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		0948124D94F88A05132C8D1C /* PrintService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrintService.swift; sourceTree = "<group>"; };
 		11D27955B848FD430FD3595F /* FaceCapture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FaceCapture.swift; sourceTree = "<group>"; };
@@ -201,6 +207,7 @@
 				A1B2C3D4E5F60718293A4B5C /* RoomPlanExporterTests.swift */,
 				B8D6A3F1C9E4057D2A6B8F3C /* SketchImageProcessorTests.swift */,
 				DAF2A85F7D7E839B808E7602 /* STLExporterTests.swift */,
+				F10000000000000000000006 /* ScanShareServiceTests.swift */,
 				997E5FCD9C7E4D12A986ACB2 /* PointCloudWriterTests.swift */,
 				B2C0D06C38A2752396FCA0A0 /* OnDeviceMeshTests.swift */,
 				4289EA5932B1473E803BDB67 /* OnDeviceModelStoreTests.swift */,
@@ -212,6 +219,7 @@
 			isa = PBXGroup;
 			children = (
 				C8407C2985E2FFF7986A9BC4 /* ActivityView.swift */,
+				F10000000000000000000004 /* OnlineShareButton.swift */,
 				C0D629D876B83F892C7BB209 /* FaceScanView.swift */,
 				DF61EF62F44AF9D1CC4DAEB5 /* HomeView.swift */,
 				9EDEF19ACCDD4AC98F337FE0 /* ObjectDistanceView.swift */,
@@ -250,6 +258,7 @@
 				5BA44A95E9C07A3E97B33581 /* ObjectScanCoaching.swift */,
 				86C1D1E620A18A53EC63D7A0 /* PrintJobManager.swift */,
 				0948124D94F88A05132C8D1C /* PrintService.swift */,
+				F10000000000000000000002 /* ScanShareService.swift */,
 				6F1E0D5C4B3A2918F7E6D5C4 /* RoomPlanExporter.swift */,
 				5AEE1F5D3FC4825BDA978F4C /* ScanStore.swift */,
 				3E85B1D9F4A27C6E0D93A5B8 /* SketchImageProcessor.swift */,
@@ -472,6 +481,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				8798B9B3B8ED9FD73CE5F592 /* ActivityView.swift in Sources */,
+				F10000000000000000000003 /* OnlineShareButton.swift in Sources */,
 				FEF4702053871E2ABD5B9934 /* DepthCapture.swift in Sources */,
 				7A3B9C2D4E5F61728394A5B6 /* SensorRecording.swift in Sources */,
 				7205225AFA1B5179CFF21200 /* DeviceSupport.swift in Sources */,
@@ -501,6 +511,7 @@
 				87F1D42B3348073E27952807 /* PrintJobBanner.swift in Sources */,
 				8D24E52EA9DBE0905CAD9F8B /* PrintJobManager.swift in Sources */,
 				4C5367025D965D1E2158BDC9 /* PrintService.swift in Sources */,
+				F10000000000000000000001 /* ScanShareService.swift in Sources */,
 				8D1E278A80A2CFC32F0A3705 /* PrintUploadPreview.swift in Sources */,
 				F5E1F4B69A346854F7F23658 /* RoomScanView.swift in Sources */,
 				74F3DA10CEEDBA6012D63E72 /* STLExporter.swift in Sources */,
@@ -540,6 +551,7 @@
 				F29999560E324AD4906F3DA4 /* ObjectDepthTests.swift in Sources */,
 				F358299C9768C7B853CFBC26 /* PrintServiceTests.swift in Sources */,
 				7DE70F0DC44AE8C71A244F94 /* STLExporterTests.swift in Sources */,
+				F10000000000000000000005 /* ScanShareServiceTests.swift in Sources */,
 				4853B6F871424D75968B9F20 /* PointCloudWriterTests.swift in Sources */,
 				0B1A29384756D5C4B3A29180 /* RoomPlanExporterTests.swift in Sources */,
 				5E0697DD80615CBBCD0B6552 /* OnDeviceMeshTests.swift in Sources */,
