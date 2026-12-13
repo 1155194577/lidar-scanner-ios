@@ -8,6 +8,7 @@ struct SettingsView: View {
     @AppStorage(OnDeviceTripoSR.enabledKey) private var onDevicePrint = false
     @ObservedObject private var onDeviceModel = OnDeviceModelStore.shared
     @State private var printToken = KeychainStore.read(PrintService.tokenKey) ?? ""
+    @AppStorage(ScanShareService.baseURLKey) private var shareBaseURL = ScanShareService.defaultBaseURL
 
     var body: some View {
         NavigationStack {
@@ -57,6 +58,21 @@ struct SettingsView: View {
                 } footer: {
                     Text("Face Scan also captures your head turned left and right, so the print server only has to guess the back of the head. Needs a print server with multi-view face support.")
                 }
+                Section {
+                    TextField("Share server URL", text: $shareBaseURL)
+                        .keyboardType(.URL)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                    Button("Reset Share Server to Default") { shareBaseURL = ScanShareService.defaultBaseURL }
+                        .disabled(shareBaseURL == ScanShareService.defaultBaseURL)
+                    if let account = ScanShareService.tokenAccount(for: shareBaseURL) {
+                        ShareTokenField(account: account).id(account)
+                    }
+                } header: {
+                    Text("Online Sharing")
+                } footer: {
+                    Text("Share Online uploads your model to this server. Anyone with the viewer link can view and download the model. The upload token is kept in the Keychain.")
+                }
             }
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
@@ -91,5 +107,24 @@ struct SettingsView: View {
 
     private var endpointPreview: String {
         (try? PrintService(baseURL: printBaseURL).endpoint.absoluteString) ?? "<server>/print"
+    }
+}
+
+private struct ShareTokenField: View {
+    let account: String
+    @State private var token: String
+
+    init(account: String) {
+        self.account = account
+        _token = State(initialValue: KeychainStore.read(account) ?? "")
+    }
+
+    var body: some View {
+        SecureField("Upload token", text: Binding(get: { token }, set: { value in
+            token = value
+            KeychainStore.write(value.trimmingCharacters(in: .whitespacesAndNewlines), account: account)
+        }))
+        .textInputAutocapitalization(.never)
+        .autocorrectionDisabled()
     }
 }

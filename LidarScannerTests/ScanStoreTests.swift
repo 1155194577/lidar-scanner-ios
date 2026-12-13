@@ -24,6 +24,8 @@ final class ScanStoreTests: XCTestCase {
         let scan = try XCTUnwrap(reopened.scans(of: .sketch).first)
         let colour = try XCTUnwrap(scan.printedColourURL)
         XCTAssertEqual(try Data(contentsOf: colour), colourData)
+        XCTAssertEqual(scan.onlineShareFiles, [scan.url, colour])
+        XCTAssertNil(scan.optionalShareSTL)
         try reopened.delete(scan)
         XCTAssertFalse(FileManager.default.fileExists(atPath: colour.path))
         XCTAssertFalse(FileManager.default.fileExists(atPath: scan.url.path))
@@ -147,6 +149,8 @@ final class ScanStoreTests: XCTestCase {
 
         let reloaded = ScanStore(directory: directory)
         XCTAssertEqual(reloaded.scans(of: .room).first?.printedSTLURL, model)
+        XCTAssertEqual(reloaded.scans(of: .room).first?.onlineShareFiles, [scan.url])
+        XCTAssertEqual(reloaded.scans(of: .room).first?.optionalShareSTL, model)
         XCTAssertNil(reloaded.scans(of: .object).first?.printedSTLURL)
         XCTAssertEqual(reloaded.scans.count, 2)
         XCTAssertEqual(try Data(contentsOf: model), firstPrint)
