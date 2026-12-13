@@ -75,10 +75,12 @@ final class ScanShareServiceTests: XCTestCase {
             let combined = try ScanShareService.multipart(files: [usdz], optionalSTL: stl, boundary: boundary)
             XCTAssertTrue(String(decoding: combined, as: UTF8.self).contains("filename=\"model.stl\""))
 
-            let handle = try FileHandle(forWritingTo: stl)
+            let oversized = directory.appendingPathComponent("oversized.stl")
+            try Data("STL".utf8).write(to: oversized)
+            let handle = try FileHandle(forWritingTo: oversized)
             try handle.truncate(atOffset: UInt64(40 * 1024 * 1024 - combined.count + 4))
             try handle.close()
-            XCTAssertEqual(try ScanShareService.multipart(files: [usdz], optionalSTL: stl, boundary: boundary), primary)
+            XCTAssertEqual(try ScanShareService.multipart(files: [usdz], optionalSTL: oversized, boundary: boundary), primary)
         }
     }
 
