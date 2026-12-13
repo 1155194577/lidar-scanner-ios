@@ -42,6 +42,10 @@ struct ScanFile: Identifiable, Hashable {
         printedSTLURL.map(\.gcodeSidecar).flatMap { FileManager.default.fileExists(atPath: $0.path) ? $0 : nil }
     }
     var printedColourURL: URL? { printedSTLURL?.existingColourSidecar }
+
+    var onlineShareFiles: [URL] {
+        [url] + [printedColourURL, printedSTLURL].compactMap { $0 }.filter { $0 != url }
+    }
 }
 
 /// Scans and saved print files live in Documents/Scans and also show up in Files.

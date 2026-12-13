@@ -235,7 +235,7 @@ private struct ScanDetailView: View {
         List {
             if scan.kind != .record {
                 Section {
-                    OnlineShareButton(files: [scan.url] + [scan.printedColourURL].compactMap { $0 })
+                    OnlineShareButton(files: scan.onlineShareFiles)
                 }
             }
             if scan.kind == .record {

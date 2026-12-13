@@ -29,11 +29,12 @@ function fixture() {
   return { origin, request, headers, objects };
 }
 
-test("multipart upload makes one public viewer and both assets with the right types", async () => {
+test("multipart upload makes one public viewer with AR and a saved STL download", async () => {
   const { origin, request, headers } = fixture();
   const body = new FormData();
   body.append("glb", new Blob([glbFixture]), "<script>.glb");
   body.append("usdz", new Blob([usdzFixture]), "scan.usdz");
+  body.append("stl", new Blob([binarySTLFixture]), "print.stl");
   const uploaded = await request("/api/upload", { method: "POST", headers, body });
   assert.equal(uploaded.status, 201);
   const { id, url } = await uploaded.json();
@@ -43,6 +44,7 @@ test("multipart upload makes one public viewer and both assets with the right ty
   assert.equal(page.status, 200);
   const html = await page.text();
   assert.match(html, /rel="ar"/);
+  assert.ok(html.includes(`href="/f/${id}/model.stl" data-format="stl" download>Download STL`));
   assert.ok(!html.includes("<script>.glb"));
   const glb = await request(`/f/${id}/model.glb`);
   assert.equal(glb.headers.get("Content-Type"), "model/gltf-binary");
@@ -52,6 +54,9 @@ test("multipart upload makes one public viewer and both assets with the right ty
   assert.equal(usdz.headers.get("Content-Type"), "model/vnd.usdz+zip");
   assert.equal(usdz.headers.get("Content-Length"), String(usdzFixture.length));
   assert.equal(await usdz.text(), "");
+  const stl = await request(`/f/${id}/model.stl`);
+  assert.equal(stl.headers.get("Content-Type"), "model/stl");
+  assert.deepEqual(Buffer.from(await stl.arrayBuffer()), binarySTLFixture);
 });
 
 test("raw formats are supported and models without USDZ do not offer Quick Look", async () => {
