@@ -9,11 +9,13 @@
 /* Begin PBXBuildFile section */
 		F10000000000000000000001 /* ScanShareService.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000002 /* ScanShareService.swift */; };
 		F10000000000000000000016 /* TrainingExport.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000017 /* TrainingExport.swift */; };
+		F10000000000000000000014 /* ColmapExport.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000015 /* ColmapExport.swift */; };
 		F10000000000000000000012 /* RecordingUnzip.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000013 /* RecordingUnzip.swift */; };
 		F10000000000000000000010 /* TrainingPose.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000011 /* TrainingPose.swift */; };
 		F10000000000000000000003 /* OnlineShareButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000004 /* OnlineShareButton.swift */; };
 		F10000000000000000000005 /* ScanShareServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000006 /* ScanShareServiceTests.swift */; };
 		F1000000000000000000001E /* TrainingExportTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000000000000000000001F /* TrainingExportTests.swift */; };
+		F1000000000000000000001C /* ColmapExportTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000000000000000000001D /* ColmapExportTests.swift */; };
 		F1000000000000000000001A /* RecordingUnzipTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000000000000000000001B /* RecordingUnzipTests.swift */; };
 		F10000000000000000000018 /* TrainingPoseTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000019 /* TrainingPoseTests.swift */; };
 		09C8BBAB72BE69BBDE73BED8 /* OpenBox.usdz in Resources */ = {isa = PBXBuildFile; fileRef = 9798F21055C5CDEBEF097AA8 /* OpenBox.usdz */; };
@@ -115,11 +117,13 @@
 /* Begin PBXFileReference section */
 		F10000000000000000000002 /* ScanShareService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScanShareService.swift; sourceTree = "<group>"; };
 		F10000000000000000000017 /* TrainingExport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrainingExport.swift; sourceTree = "<group>"; };
+		F10000000000000000000015 /* ColmapExport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ColmapExport.swift; sourceTree = "<group>"; };
 		F10000000000000000000013 /* RecordingUnzip.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordingUnzip.swift; sourceTree = "<group>"; };
 		F10000000000000000000011 /* TrainingPose.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrainingPose.swift; sourceTree = "<group>"; };
 		F10000000000000000000004 /* OnlineShareButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnlineShareButton.swift; sourceTree = "<group>"; };
 		F10000000000000000000006 /* ScanShareServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScanShareServiceTests.swift; sourceTree = "<group>"; };
 		F1000000000000000000001F /* TrainingExportTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrainingExportTests.swift; sourceTree = "<group>"; };
+		F1000000000000000000001D /* ColmapExportTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ColmapExportTests.swift; sourceTree = "<group>"; };
 		F1000000000000000000001B /* RecordingUnzipTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordingUnzipTests.swift; sourceTree = "<group>"; };
 		F10000000000000000000019 /* TrainingPoseTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrainingPoseTests.swift; sourceTree = "<group>"; };
 		07EE6C86D82B1C9CBE223D48 /* LidarScannerUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = LidarScannerUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -231,6 +235,7 @@
 				DAF2A85F7D7E839B808E7602 /* STLExporterTests.swift */,
 				F10000000000000000000006 /* ScanShareServiceTests.swift */,
 				F1000000000000000000001F /* TrainingExportTests.swift */,
+				F1000000000000000000001D /* ColmapExportTests.swift */,
 				F1000000000000000000001B /* RecordingUnzipTests.swift */,
 				F10000000000000000000019 /* TrainingPoseTests.swift */,
 				997E5FCD9C7E4D12A986ACB2 /* PointCloudWriterTests.swift */,
@@ -287,6 +292,7 @@
 				0948124D94F88A05132C8D1C /* PrintService.swift */,
 				F10000000000000000000002 /* ScanShareService.swift */,
 				F10000000000000000000017 /* TrainingExport.swift */,
+				F10000000000000000000015 /* ColmapExport.swift */,
 				F10000000000000000000013 /* RecordingUnzip.swift */,
 				F10000000000000000000011 /* TrainingPose.swift */,
 				6F1E0D5C4B3A2918F7E6D5C4 /* RoomPlanExporter.swift */,
@@ -544,6 +550,7 @@
 				4C5367025D965D1E2158BDC9 /* PrintService.swift in Sources */,
 				F10000000000000000000001 /* ScanShareService.swift in Sources */,
 				F10000000000000000000016 /* TrainingExport.swift in Sources */,
+				F10000000000000000000014 /* ColmapExport.swift in Sources */,
 				F10000000000000000000012 /* RecordingUnzip.swift in Sources */,
 				F10000000000000000000010 /* TrainingPose.swift in Sources */,
 				8D1E278A80A2CFC32F0A3705 /* PrintUploadPreview.swift in Sources */,
@@ -589,6 +596,7 @@
 				7DE70F0DC44AE8C71A244F94 /* STLExporterTests.swift in Sources */,
 				F10000000000000000000005 /* ScanShareServiceTests.swift in Sources */,
 				F1000000000000000000001E /* TrainingExportTests.swift in Sources */,
+				F1000000000000000000001C /* ColmapExportTests.swift in Sources */,
 				F1000000000000000000001A /* RecordingUnzipTests.swift in Sources */,
 				F10000000000000000000018 /* TrainingPoseTests.swift in Sources */,
 				4853B6F871424D75968B9F20 /* PointCloudWriterTests.swift in Sources */,
