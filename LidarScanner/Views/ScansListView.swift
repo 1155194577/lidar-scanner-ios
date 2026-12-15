@@ -262,7 +262,9 @@ struct ScansListView: View {
             do {
                 uploadedURL = UploadResult(url: try await service.downloadURL(for: object))
             } catch {
-                self.error = ("Uploaded, but couldn't get the link", error.localizedDescription)
+                if !Task.isCancelled {
+                    self.error = ("Uploaded, but couldn't get the link", error.localizedDescription)
+                }
             }
         } catch {
             if !Task.isCancelled {
@@ -429,7 +431,9 @@ private struct ScanDetailView: View {
                 do {
                     uploadedURL = UploadResult(url: try await service.downloadURL(for: object))
                 } catch {
-                    self.error = ("Uploaded, but couldn't get the link", error.localizedDescription)
+                    if !Task.isCancelled {
+                        self.error = ("Uploaded, but couldn't get the link", error.localizedDescription)
+                    }
                 }
             } catch {
                 if !Task.isCancelled {
@@ -499,7 +503,7 @@ private struct UploadResult: Identifiable {
 // shortcut: the list is device-local with no bucket LIST route, so uploads from another device or before a reinstall are invisible; add a token-protected /list when that matters.
 private struct ManageUploadsView: View {
     @AppStorage(CloudflareStorageService.baseURLKey) private var storageBaseURL = CloudflareStorageService.defaultBaseURL
-    @State private var objects = CloudflareStorageService.uploadedObjects()
+    @State private var objects: [CloudflareStorageService.UploadedObject] = []
     @State private var busy: String?
     @State private var link: UploadResult?
     @State private var confirmingDelete: CloudflareStorageService.UploadedObject?
@@ -512,11 +516,18 @@ private struct ManageUploadsView: View {
                                        description: Text("Files you upload to Cloudflare Storage appear here."))
             }
             ForEach(objects) { object in
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(object.name)
-                    Text("\(object.kind.rawValue) · \(object.uploadedAt.formatted(date: .abbreviated, time: .shortened))")
-                        .font(.caption).foregroundStyle(.secondary)
+                Button {
+                    Task { await open(object) }
+                } label: {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(object.name)
+                        Text("\(object.kind.rawValue) · \(object.uploadedAt.formatted(date: .abbreviated, time: .shortened))")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
                 .swipeActions {
                     Button(role: .destructive) {
                         confirmingDelete = object
@@ -538,6 +549,7 @@ private struct ManageUploadsView: View {
                 }
             }
         }
+        .onAppear { objects = CloudflareStorageService.uploadedObjects(for: storageBaseURL) }
         .disabled(busy != nil)
         .navigationTitle("Cloudflare Uploads")
         .navigationBarTitleDisplayMode(.inline)
@@ -587,7 +599,7 @@ private struct ManageUploadsView: View {
     private func delete(_ object: CloudflareStorageService.UploadedObject) async {
         defer {
             busy = nil
-            objects = CloudflareStorageService.uploadedObjects()
+            objects = CloudflareStorageService.uploadedObjects(for: storageBaseURL)
         }
         busy = "delete"
         do {

@@ -15,6 +15,7 @@ struct CloudflareStorageService {
 
     private let endpoint: URL
     private let token: String
+    private let origin: String
     private let configuration: URLSessionConfiguration
 
     init(baseURL: String, token: String?, configuration: URLSessionConfiguration = .ephemeral) throws {
@@ -25,6 +26,7 @@ struct CloudflareStorageService {
               token.rangeOfCharacter(from: .whitespacesAndNewlines) == nil else { throw StorageError.missingToken }
         self.endpoint = base.appendingPathComponent("sign")
         self.token = token
+        self.origin = base.absoluteString
         self.configuration = configuration
     }
 
@@ -84,7 +86,7 @@ struct CloudflareStorageService {
         let (_, response) = try await send(request, fromFile: file)
         try Self.check(response, signing: false)
         let object = UploadedObject(key: key, name: file.lastPathComponent, kind: kind, uploadedAt: Date())
-        Self.remember(object)
+        Self.remember(object, for: origin)
         return object
     }
 
@@ -97,7 +99,7 @@ struct CloudflareStorageService {
         if (response as? HTTPURLResponse)?.statusCode != 404 {
             try Self.check(response, signing: false)
         }
-        Self.forget(key: object.key)
+        Self.forget(key: object.key, for: origin)
     }
 
     func downloadURL(for object: UploadedObject) async throws -> URL {
@@ -114,24 +116,36 @@ struct CloudflareStorageService {
         var id: String { key }
     }
 
-    private static let uploadsKey = "cloudflareStorageUploads"
+    private static let uploadsKeyPrefix = "cloudflareStorageUploads"
 
-    static func uploadedObjects(in defaults: UserDefaults = .standard) -> [UploadedObject] {
-        guard let data = defaults.data(forKey: uploadsKey),
+    /// One list per server origin, so switching servers in Settings never mixes or loses entries.
+    static func uploadsKey(for baseURL: String) -> String {
+        guard let server = serverURL(baseURL), let host = server.host?.lowercased() else { return uploadsKeyPrefix }
+        return "\(uploadsKeyPrefix):https://\(host):\(server.port ?? 443)"
+    }
+
+    static func uploadedObjects(for baseURL: String, in defaults: UserDefaults = .standard) -> [UploadedObject] {
+        load(key: uploadsKey(for: baseURL), in: defaults)
+    }
+
+    static func remember(_ object: UploadedObject, for baseURL: String, in defaults: UserDefaults = .standard) {
+        let key = uploadsKey(for: baseURL)
+        save(load(key: key, in: defaults).filter { $0.key != object.key } + [object], key: key, in: defaults)
+    }
+
+    static func forget(key objectKey: String, for baseURL: String, in defaults: UserDefaults = .standard) {
+        let key = uploadsKey(for: baseURL)
+        save(load(key: key, in: defaults).filter { $0.key != objectKey }, key: key, in: defaults)
+    }
+
+    private static func load(key: String, in defaults: UserDefaults) -> [UploadedObject] {
+        guard let data = defaults.data(forKey: key),
               let objects = try? JSONDecoder().decode([UploadedObject].self, from: data) else { return [] }
         return objects.sorted { $0.uploadedAt > $1.uploadedAt }
     }
 
-    static func remember(_ object: UploadedObject, in defaults: UserDefaults = .standard) {
-        save((uploadedObjects(in: defaults).filter { $0.key != object.key }) + [object], in: defaults)
-    }
-
-    static func forget(key: String, in defaults: UserDefaults = .standard) {
-        save(uploadedObjects(in: defaults).filter { $0.key != key }, in: defaults)
-    }
-
-    private static func save(_ objects: [UploadedObject], in defaults: UserDefaults) {
-        defaults.set(try? JSONEncoder().encode(objects), forKey: uploadsKey)
+    private static func save(_ objects: [UploadedObject], key: String, in defaults: UserDefaults) {
+        defaults.set(try? JSONEncoder().encode(objects), forKey: key)
     }
 
     private func signedURL(key: String, method: String) async throws -> URL {
