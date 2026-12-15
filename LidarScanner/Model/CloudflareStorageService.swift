@@ -72,7 +72,9 @@ struct CloudflareStorageService {
         }
     }
 
-    func upload(_ file: URL, kind: ScanKind, id: UUID = UUID()) async throws -> URL {
+    /// Uploads one file and remembers it; the caller asks for a download link with `downloadURL(for:)`.
+    @discardableResult
+    func upload(_ file: URL, kind: ScanKind, id: UUID = UUID()) async throws -> UploadedObject {
         guard Self.extensions.contains(file.pathExtension.lowercased()) else { throw StorageError.unsupportedFile }
         let key = Self.objectKey(for: file, kind: kind, id: id)
         var request = URLRequest(url: try await signedURL(key: key, method: "PUT"))
@@ -81,8 +83,9 @@ struct CloudflareStorageService {
         request.setValue(type, forHTTPHeaderField: "Content-Type")
         let (_, response) = try await send(request, fromFile: file)
         try Self.check(response, signing: false)
-        Self.remember(UploadedObject(key: key, name: file.lastPathComponent, kind: kind, uploadedAt: Date()))
-        return try await signedURL(key: key, method: "GET")
+        let object = UploadedObject(key: key, name: file.lastPathComponent, kind: kind, uploadedAt: Date())
+        Self.remember(object)
+        return object
     }
 
     /// Removes one uploaded object from the bucket and from the local list.
@@ -90,7 +93,10 @@ struct CloudflareStorageService {
         var request = URLRequest(url: try await signedURL(key: object.key, method: "DELETE"))
         request.httpMethod = "DELETE"
         let (_, response) = try await send(request)
-        try Self.check(response, signing: false)
+        // A 404 means the object is already gone, so the local entry can go too.
+        if (response as? HTTPURLResponse)?.statusCode != 404 {
+            try Self.check(response, signing: false)
+        }
         Self.forget(key: object.key)
     }
 

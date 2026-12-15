@@ -79,16 +79,26 @@ final class CloudflareStorageServiceTests: XCTestCase {
             }
 
             let service = try makeService()
-            let url = try await service.upload(file, kind: .record)
+            let object = try await service.upload(file, kind: .record)
+            let url = try await service.downloadURL(for: object)
 
             XCTAssertEqual(url.absoluteString, "https://bucket.test/download")
+            XCTAssertTrue(object.key.hasPrefix("record/recording-"))
             let requests = recorder.requests
             XCTAssertEqual(requests.map { $0.url?.path }, ["/sign", "/upload", "/sign"])
             XCTAssertEqual(requests[1].httpMethod, "PUT")
             XCTAssertEqual(requests[1].value(forHTTPHeaderField: "Content-Type"), "application/zip")
             XCTAssertEqual(requests[0].value(forHTTPHeaderField: "Authorization"), "Bearer secret")
             XCTAssertEqual(requests[2].value(forHTTPHeaderField: "Authorization"), "Bearer secret")
+            XCTAssertEqual(try expiresIn(of: requests[0]), 900)
+            XCTAssertEqual(try expiresIn(of: requests[2]), 604_800)
         }
+    }
+
+    private func expiresIn(of request: URLRequest) throws -> Int {
+        let body = try XCTUnwrap(request.httpBody)
+        let json = try JSONSerialization.jsonObject(with: body) as? [String: Any]
+        return try XCTUnwrap(json?["expiresIn"] as? Int)
     }
 
     func testUploadedObjectsAreNewestFirstAndReplaceTheSameKey() {
@@ -127,15 +137,32 @@ final class CloudflareStorageServiceTests: XCTestCase {
     }
 
     func testUploadThrowsUnauthorizedWhenSigningIsRejected() async throws {
-        try await withFile { file in
-            StubProtocol.handler = { _ in (401, "text/plain", Data()) }
-            let service = try makeService()
-            do {
-                _ = try await service.upload(file, kind: .room)
-                XCTFail("Expected unauthorized")
-            } catch CloudflareStorageService.StorageError.unauthorized {
+        for status in [401, 403] {
+            try await withFile { file in
+                StubProtocol.handler = { _ in (status, "text/plain", Data()) }
+                let service = try makeService()
+                do {
+                    _ = try await service.upload(file, kind: .room)
+                    XCTFail("Expected unauthorized for \(status)")
+                } catch CloudflareStorageService.StorageError.unauthorized {
+                }
             }
         }
+    }
+
+    func testDeleteTreatsNotFoundAsGone() async throws {
+        let object = CloudflareStorageService.UploadedObject(key: "record/gone-1234abcd.zip", name: "gone.zip",
+                                                             kind: .record, uploadedAt: Date())
+        CloudflareStorageService.remember(object)
+        defer { CloudflareStorageService.forget(key: object.key) }
+        StubProtocol.handler = { request in
+            if request.url?.path == "/sign" {
+                return (200, "application/json", Data("{\"url\":\"https://bucket.test/object\",\"key\":\"k\",\"method\":\"DELETE\",\"expiresAt\":0}".utf8))
+            }
+            return (404, "text/plain", Data())
+        }
+        try await makeService().delete(object)
+        XCTAssertFalse(CloudflareStorageService.uploadedObjects().contains { $0.key == object.key })
     }
 
     func testUploadRejectsUnsupportedExtensionsBeforeNetwork() async throws {
@@ -187,7 +214,26 @@ private final class Recorder: @unchecked Sendable {
     private let lock = NSLock()
     private var recorded: [URLRequest] = []
     var requests: [URLRequest] { lock.withLock { recorded } }
-    func record(_ request: URLRequest) { lock.withLock { recorded.append(request) } }
+    func record(_ request: URLRequest) {
+        var request = request
+        if request.httpBody == nil, let stream = request.httpBodyStream {
+            request.httpBody = Self.read(stream)
+        }
+        lock.withLock { recorded.append(request) }
+    }
+
+    private static func read(_ stream: InputStream) -> Data? {
+        stream.open()
+        defer { stream.close() }
+        var data = Data()
+        var buffer = [UInt8](repeating: 0, count: 4096)
+        while stream.hasBytesAvailable {
+            let count = stream.read(&buffer, maxLength: buffer.count)
+            guard count > 0 else { break }
+            data.append(buffer, count: count)
+        }
+        return data.isEmpty ? nil : data
+    }
 }
 
 private final class StubProtocol: URLProtocol {

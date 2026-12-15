@@ -253,13 +253,17 @@ struct ScansListView: View {
     }
 
     private func upload(_ scan: ScanFile) async {
-        defer { pendingUpload = nil }
+        defer { if !Task.isCancelled { pendingUpload = nil } }
         do {
             let token = CloudflareStorageService.tokenAccount(for: storageBaseURL).flatMap(KeychainStore.read)
             let service = try CloudflareStorageService(baseURL: storageBaseURL, token: token)
-            let url = try await service.upload(scan.url, kind: scan.kind)
+            let object = try await service.upload(scan.url, kind: scan.kind)
             try Task.checkCancellation()
-            uploadedURL = UploadResult(url: url)
+            do {
+                uploadedURL = UploadResult(url: try await service.downloadURL(for: object))
+            } catch {
+                self.error = ("Uploaded, but couldn't get the link", error.localizedDescription)
+            }
         } catch {
             if !Task.isCancelled {
                 self.error = ("Couldn't upload \(scan.name)", error.localizedDescription)
@@ -416,13 +420,17 @@ private struct ScanDetailView: View {
         }
         .task(id: pendingUpload) {
             guard pendingUpload else { return }
-            defer { pendingUpload = false }
+            defer { if !Task.isCancelled { pendingUpload = false } }
             do {
                 let token = CloudflareStorageService.tokenAccount(for: storageBaseURL).flatMap(KeychainStore.read)
                 let service = try CloudflareStorageService(baseURL: storageBaseURL, token: token)
-                let url = try await service.upload(scan.url, kind: scan.kind)
+                let object = try await service.upload(scan.url, kind: scan.kind)
                 try Task.checkCancellation()
-                uploadedURL = UploadResult(url: url)
+                do {
+                    uploadedURL = UploadResult(url: try await service.downloadURL(for: object))
+                } catch {
+                    self.error = ("Uploaded, but couldn't get the link", error.localizedDescription)
+                }
             } catch {
                 if !Task.isCancelled {
                     self.error = ("Couldn't upload", error.localizedDescription)
@@ -489,7 +497,6 @@ private struct UploadResult: Identifiable {
 
 /// Lists the objects this app uploaded and lets the user download or delete each one.
 private struct ManageUploadsView: View {
-    @Environment(\.dismiss) private var dismiss
     @AppStorage(CloudflareStorageService.baseURLKey) private var storageBaseURL = CloudflareStorageService.defaultBaseURL
     @State private var objects = CloudflareStorageService.uploadedObjects()
     @State private var busy: String?
