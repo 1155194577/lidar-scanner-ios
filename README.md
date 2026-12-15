@@ -9,13 +9,17 @@ An iPhone app that uses the camera and LiDAR sensor for 3D scanning, recording a
 | **Sensor Recording** | [ARKit](https://developer.apple.com/documentation/arkit) + [AVFoundation](https://developer.apple.com/documentation/avfoundation) + [Core Motion](https://developer.apple.com/documentation/coremotion) + Core Location | A raw sensor bundle: full-resolution frames, LiDAR depth, camera pose, feature points and GPS per frame. |
 | **Object Distance** | ARKit + [Vision](https://developer.apple.com/documentation/vision) | A live camera view with LiDAR depth points and distance labels for people, cats and dogs. |
 
-Scans are saved as USDZ files under **My Scans**, where you can view them in 3D / AR (Quick Look), share them, print them, or delete them. They also appear in the Files app under *On My iPhone > LiDAR Scanner > Scans*.
+Scans are saved as USDZ files under **My Scans**, where you can view them in 3D / AR (Quick Look), share them, print them, upload them to Cloudflare Storage, or delete them. They also appear in the Files app under *On My iPhone > LiDAR Scanner > Scans*.
 
 To save an STL, open the share menu next to a room or object scan, choose **Export as STL**, and pick a location in Files. The STL uses millimeter coordinates and contains geometry only, without textures or printability repairs; a captured mesh may need cleanup before printing. A room or object scan's detail screen also offers **Export as PDF** (a two-page sheet with four views of the model) and **Export as Image** (a single PNG snapshot) through the share sheet. These exports run on the phone and keep the original USDZ.
 
 For point clouds, open a scan's share menu in **My Scans**, select **Export Point Cloud**, and choose PLY (binary or ASCII), LAS, or E57. All formats use local coordinates in meters with Z up. New Space Scans export samples from the live LiDAR mesh, with ARKit surface colors where classified (not photographic colors). Other scans and older Space Scans export gray samples from the saved USDZ mesh vertices. PLY retains the ARKit class number; LAS stores those classes as user-defined values 64–70 (wall, floor, ceiling, table, seat, window, door).
 
 Delete a scan in **My Scans** by swiping its row left, choosing **Delete** in the row's menu, or tapping the delete button on the scan's detail screen; deleting a scan also removes its captured LiDAR points, saved STL, and G-code.
+
+**Cloudflare Storage:** from **My Scans** or a scan's detail screen, **Upload to Cloudflare** sends any scan or recording (USDZ, STL or the recording ZIP) to your private R2 bucket through the storage Worker, and the app returns a signed download link that is valid for 7 days. The **Cloudflare Uploads** screen (the icloud button in the **My Scans** toolbar) lists what this app uploaded, can fetch a fresh download link for an object, and can delete objects from the bucket; deleting is permanent and the old links stop working. The upload list is stored on this device, so reinstalling the app loses the list (the objects stay in the bucket).
+
+Set the Worker URL and upload token in **Settings → Cloudflare Storage**. The default Worker URL is `https://lidar-scan-storage.1155194577.workers.dev`; the upload token is kept in the Keychain, device only, so it is not restored from a backup onto another device. To deploy your own Worker and bucket, see [`cloudflare/storage-worker/README.md`](cloudflare/storage-worker/README.md).
 
 **Requirements:** an iPhone or iPad Pro with LiDAR (iPhone 12 Pro or newer) on iOS 17 or later. Object Scan also needs an A14 chip or newer. The app opens on other devices and the simulator, but scanning shows an "unavailable" screen there.
 
