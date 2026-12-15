@@ -1,7 +1,7 @@
 import { AwsClient } from "https://cdn.jsdelivr.net/npm/aws4fetch@1.0.20/dist/aws4fetch.esm.mjs";
 
 const BUCKET = "lidar-scan-storage";
-const KEY = /^(room|object|space|record|photo|face|sketch)\/[A-Za-z0-9][A-Za-z0-9 .()_-]{0,199}\.(usdz|stl|zip|glb)$/;
+const KEY = /^(room|object|space|record|photo|face|sketch)\/[A-Za-z0-9 .()_-]{1,200}\.(usdz|stl|zip|glb)$/;
 const MIN_EXPIRY = 60, MAX_EXPIRY = 604800;
 
 export function validKey(key) {

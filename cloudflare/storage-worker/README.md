@@ -26,7 +26,7 @@ node --test worker.test.mjs
 { "key": "room/scan.usdz", "method": "PUT", "expiresIn": 900 }
 ```
 
-- `key` is required and must look like `<kind>/<name>.<ext>`, where `kind` is `room`, `object`, `space`, `record`, `photo`, `face` or `sketch`, and `ext` is `usdz`, `stl`, `zip` or `glb`. Names are 1–200 letters, digits, spaces, or `. ( ) _ -` and start with a letter or digit. Paths with `..`, a leading `/`, or control characters are rejected.
+- `key` is required and must look like `<kind>/<name>.<ext>`, where `kind` is `room`, `object`, `space`, `record`, `photo`, `face` or `sketch`, and `ext` is `usdz`, `stl`, `zip` or `glb`. Names are 1–200 characters from letters, digits, spaces, and `. ( ) _ -`, in any position. Paths with `..`, a leading `/`, or control characters are rejected.
 - `method` is `PUT` (default) or `GET`.
 - `expiresIn` is seconds, clamped to 60–604800 (7 days). It defaults to 900 for `PUT` and 3600 for `GET`.
 
