@@ -7,11 +7,13 @@ struct ScansListView: View {
         case stl(ScanFile)
         case filledSTL(ScanFile)
         case pointCloud(ScanFile, PointCloudFormat)
+        case training(ScanFile)
 
         var title: String {
             switch self {
             case .stl, .filledSTL: return "STL"
             case .pointCloud(_, let format): return format.title
+            case .training: return "Training Data"
             }
         }
     }
@@ -26,6 +28,7 @@ struct ScansListView: View {
     @State private var uploadedURL: UploadResult?
     @State private var stlFile: STLFile?
     @State private var pointCloudFile: PointCloudFile?
+    @State private var trainingData: TrainingDatasetFile?
 
     var body: some View {
         Group {
@@ -93,6 +96,9 @@ struct ScansListView: View {
         .sheet(item: $pointCloudFile) { file in
             ActivityView(items: [file.url]) { pointCloudFile = nil }
         }
+        .sheet(item: $trainingData) { data in
+            ActivityView(items: [data.url]) { trainingData = nil }
+        }
         .sheet(item: $uploadedURL) { result in
             UploadedLinkSheet(url: result.url) { uploadedURL = nil }
         }
@@ -137,12 +143,27 @@ struct ScansListView: View {
             .accessibilityIdentifier("scan-\(scan.name)")
 
             if scan.kind == .record {
-                ShareLink(item: scan.url) {
+                Menu {
+                    ShareLink(item: scan.url) {
+                        Label("Share ZIP", systemImage: "square.and.arrow.up")
+                    }
+                    Button {
+                        pendingExport = .training(scan)
+                    } label: {
+                        Label("Export for Training", systemImage: "square.and.arrow.down")
+                    }
+                    Divider()
+                    Button(role: .destructive) {
+                        delete([scan])
+                    } label: {
+                        Label("Delete", systemImage: "trash")
+                    }
+                } label: {
                     Image(systemName: "square.and.arrow.up")
                         .foregroundStyle(Color.accentColor)
                 }
                 .buttonStyle(.borderless)
-                .accessibilityLabel("Share recording ZIP")
+                .accessibilityLabel("Share or export \(scan.name)")
                 .accessibilityIdentifier("share-\(scan.name)")
 
                 Menu {
@@ -246,6 +267,12 @@ struct ScansListView: View {
                 let file = try await PointCloudExporter.export(scan.url, format: format)
                 try Task.checkCancellation()
                 pointCloudFile = file
+            case .training(let scan):
+                let directory = FileManager.default.temporaryDirectory
+                    .appendingPathComponent(UUID().uuidString, isDirectory: true)
+                let result = try await TrainingExport.nerfstudio(fromRecording: scan.url, to: directory)
+                try Task.checkCancellation()
+                trainingData = TrainingDatasetFile(url: result.output)
             }
         } catch {
             if !Task.isCancelled {
@@ -313,6 +340,8 @@ private struct ScanDetailView: View {
     @State private var uploadedURL: UploadResult?
     @State private var shareURL: URL?
     @State private var showingPlanShare = false
+    @State private var pendingTrainingExport = false
+    @State private var trainingData: TrainingDatasetFile?
     @State private var confirmingDelete = false
     @State private var error: (title: String, message: String)?
 
@@ -327,6 +356,11 @@ private struct ScanDetailView: View {
                 Section("Recording") {
                     ShareLink(item: scan.url) {
                         Label("Share ZIP", systemImage: "square.and.arrow.up")
+                    }
+                    Button {
+                        pendingTrainingExport = true
+                    } label: {
+                        Label("Export for Training", systemImage: "square.and.arrow.down")
                     }
                 }
             } else if !scan.kind.isStandalonePrint {
@@ -386,11 +420,11 @@ private struct ScanDetailView: View {
                 .accessibilityIdentifier("uploadToCloudflareButton")
             }
         }
-        .disabled(pendingPlanExport != nil || pendingUpload)
+        .disabled(pendingPlanExport != nil || pendingTrainingExport || pendingUpload)
         .navigationTitle(scan.name)
         .navigationBarTitleDisplayMode(.inline)
         .overlay {
-            if pendingPlanExport != nil {
+            if pendingPlanExport != nil || pendingTrainingExport {
                 ProgressView("Preparing\u{2026}")
                     .padding()
                     .background(.regularMaterial)
@@ -422,6 +456,21 @@ private struct ScanDetailView: View {
                 }
             }
         }
+        .task(id: pendingTrainingExport) {
+            guard pendingTrainingExport else { return }
+            defer { pendingTrainingExport = false }
+            do {
+                let directory = FileManager.default.temporaryDirectory
+                    .appendingPathComponent(UUID().uuidString, isDirectory: true)
+                let result = try await TrainingExport.nerfstudio(fromRecording: scan.url, to: directory)
+                try Task.checkCancellation()
+                trainingData = TrainingDatasetFile(url: result.output)
+            } catch {
+                if !Task.isCancelled {
+                    self.error = ("Couldn't export training data", error.localizedDescription)
+                }
+            }
+        }
         .task(id: pendingUpload) {
             guard pendingUpload else { return }
             defer { if !Task.isCancelled { pendingUpload = false } }
@@ -450,6 +499,9 @@ private struct ScanDetailView: View {
                 }
             }
         }
+        .sheet(item: $trainingData) { data in
+            ActivityView(items: [data.url]) { trainingData = nil }
+        }
         .sheet(item: $uploadedURL) { result in
             UploadedLinkSheet(url: result.url) { uploadedURL = nil }
         }
@@ -460,7 +512,7 @@ private struct ScanDetailView: View {
                 } label: {
                     Label("Delete", systemImage: "trash")
                 }
-                .disabled(pendingPlanExport != nil || pendingUpload)
+                .disabled(pendingPlanExport != nil || pendingTrainingExport || pendingUpload)
                 .accessibilityIdentifier("deleteScanButton")
             }
         }
@@ -493,6 +545,21 @@ private struct ScanDetailView: View {
             try? FileManager.default.removeItem(at: shareURL.deletingLastPathComponent())
         }
         shareURL = nil
+    }
+}
+
+/// A finished training export in a temporary directory, cleaned up when the share sheet closes.
+private final class TrainingDatasetFile: Identifiable {
+    let url: URL
+
+    var id: URL { url }
+
+    init(url: URL) {
+        self.url = url
+    }
+
+    deinit {
+        try? FileManager.default.removeItem(at: url)
     }
 }
 
