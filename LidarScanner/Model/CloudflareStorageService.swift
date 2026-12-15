@@ -71,7 +71,51 @@ struct CloudflareStorageService {
         request.setValue(type, forHTTPHeaderField: "Content-Type")
         let (_, response) = try await Self.send(request, fromFile: file)
         try Self.check(response)
+        Self.remember(UploadedObject(key: key, name: file.lastPathComponent, kind: kind, uploadedAt: Date()))
         return try await signedURL(key: key, method: "GET")
+    }
+
+    /// Removes one uploaded object from the bucket and from the local list.
+    func delete(_ object: UploadedObject) async throws {
+        var request = URLRequest(url: try await signedURL(key: object.key, method: "DELETE"))
+        request.httpMethod = "DELETE"
+        let (_, response) = try await Self.send(request)
+        try Self.check(response)
+        Self.forget(key: object.key)
+    }
+
+    func downloadURL(for object: UploadedObject) async throws -> URL {
+        try await signedURL(key: object.key, method: "GET")
+    }
+
+    /// An object this app uploaded; the signed download URL is fetched again when needed.
+    struct UploadedObject: Codable, Identifiable, Equatable {
+        let key: String
+        let name: String
+        let kind: ScanKind
+        let uploadedAt: Date
+
+        var id: String { key }
+    }
+
+    private static let uploadsKey = "cloudflareStorageUploads"
+
+    static func uploadedObjects(in defaults: UserDefaults = .standard) -> [UploadedObject] {
+        guard let data = defaults.data(forKey: uploadsKey),
+              let objects = try? JSONDecoder().decode([UploadedObject].self, from: data) else { return [] }
+        return objects.sorted { $0.uploadedAt > $1.uploadedAt }
+    }
+
+    static func remember(_ object: UploadedObject, in defaults: UserDefaults = .standard) {
+        save((uploadedObjects(in: defaults).filter { $0.key != object.key }) + [object], in: defaults)
+    }
+
+    static func forget(key: String, in defaults: UserDefaults = .standard) {
+        save(uploadedObjects(in: defaults).filter { $0.key != key }, in: defaults)
+    }
+
+    private static func save(_ objects: [UploadedObject], in defaults: UserDefaults) {
+        defaults.set(try? JSONEncoder().encode(objects), forKey: uploadsKey)
     }
 
     private func signedURL(key: String, method: String) async throws -> URL {

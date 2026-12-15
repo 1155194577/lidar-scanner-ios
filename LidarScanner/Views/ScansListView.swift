@@ -97,6 +97,16 @@ struct ScansListView: View {
         } message: {
             Text(error?.message ?? "")
         }
+        .toolbar {
+            ToolbarItem(placement: .navigationBarTrailing) {
+                NavigationLink {
+                    ManageUploadsView()
+                } label: {
+                    Label("Cloudflare Uploads", systemImage: "icloud")
+                }
+                .accessibilityIdentifier("manageUploadsButton")
+            }
+        }
     }
 
     private func row(for scan: ScanFile) -> some View {
@@ -469,6 +479,109 @@ private struct ScanDetailView: View {
 private struct UploadResult: Identifiable {
     let url: URL
     var id: URL { url }
+}
+
+/// Lists the objects this app uploaded and lets the user download or delete each one.
+private struct ManageUploadsView: View {
+    @Environment(\.dismiss) private var dismiss
+    @AppStorage(CloudflareStorageService.baseURLKey) private var storageBaseURL = CloudflareStorageService.defaultBaseURL
+    @State private var objects = CloudflareStorageService.uploadedObjects()
+    @State private var busy: String?
+    @State private var link: UploadResult?
+    @State private var confirmingDelete: CloudflareStorageService.UploadedObject?
+    @State private var error: (title: String, message: String)?
+
+    var body: some View {
+        List {
+            if objects.isEmpty {
+                ContentUnavailableView("No Uploads", systemImage: "icloud.slash",
+                                       description: Text("Files you upload to Cloudflare Storage appear here."))
+            }
+            ForEach(objects) { object in
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(object.name)
+                    Text("\(object.kind.rawValue) · \(object.uploadedAt.formatted(date: .abbreviated, time: .shortened))")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                .swipeActions {
+                    Button(role: .destructive) {
+                        confirmingDelete = object
+                    } label: {
+                        Label("Delete", systemImage: "trash")
+                    }
+                }
+                .contextMenu {
+                    Button {
+                        Task { await open(object) }
+                    } label: {
+                        Label("Get Download Link", systemImage: "link")
+                    }
+                    Button(role: .destructive) {
+                        confirmingDelete = object
+                    } label: {
+                        Label("Delete from Cloudflare", systemImage: "trash")
+                    }
+                }
+            }
+        }
+        .disabled(busy != nil)
+        .navigationTitle("Cloudflare Uploads")
+        .navigationBarTitleDisplayMode(.inline)
+        .overlay {
+            if let busy {
+                ProgressView(busy == "delete" ? "Deleting\u{2026}" : "Preparing link\u{2026}")
+                    .padding()
+                    .background(.regularMaterial)
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
+            }
+        }
+        .sheet(item: $link) { result in
+            UploadedLinkSheet(url: result.url) { link = nil }
+        }
+        .confirmationDialog("Delete \u{201c}\(confirmingDelete?.name ?? "")\u{201d} from Cloudflare?",
+                            isPresented: Binding(get: { confirmingDelete != nil }, set: { if !$0 { confirmingDelete = nil } }),
+                            titleVisibility: .visible) {
+            Button("Delete Upload", role: .destructive) {
+                if let object = confirmingDelete { Task { await delete(object) } }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("The file is removed from storage and its links stop working. This cannot be undone.")
+        }
+        .alert(error?.title ?? "", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(error?.message ?? "")
+        }
+    }
+
+    private func service() throws -> CloudflareStorageService {
+        let token = CloudflareStorageService.tokenAccount(for: storageBaseURL).flatMap(KeychainStore.read)
+        return try CloudflareStorageService(baseURL: storageBaseURL, token: token)
+    }
+
+    private func open(_ object: CloudflareStorageService.UploadedObject) async {
+        defer { busy = nil }
+        busy = "link"
+        do {
+            link = UploadResult(url: try await service().downloadURL(for: object))
+        } catch {
+            self.error = ("Couldn't get the link", error.localizedDescription)
+        }
+    }
+
+    private func delete(_ object: CloudflareStorageService.UploadedObject) async {
+        defer {
+            busy = nil
+            objects = CloudflareStorageService.uploadedObjects()
+        }
+        busy = "delete"
+        do {
+            try await service().delete(object)
+        } catch {
+            self.error = ("Couldn't delete upload", error.localizedDescription)
+        }
+    }
 }
 
 private struct UploadedLinkSheet: View {

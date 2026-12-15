@@ -78,6 +78,41 @@ final class CloudflareStorageServiceTests: XCTestCase {
         }
     }
 
+    func testUploadedObjectsAreNewestFirstAndReplaceTheSameKey() {
+        let defaults = UserDefaults(suiteName: "CloudflareStorageServiceTests-\(UUID().uuidString)")!
+        XCTAssertTrue(CloudflareStorageService.uploadedObjects(in: defaults).isEmpty)
+        let older = CloudflareStorageService.UploadedObject(key: "room/a.usdz", name: "a.usdz", kind: .room, uploadedAt: Date(timeIntervalSince1970: 1))
+        let newer = CloudflareStorageService.UploadedObject(key: "record/b.zip", name: "b.zip", kind: .record, uploadedAt: Date(timeIntervalSince1970: 2))
+        CloudflareStorageService.remember(older, in: defaults)
+        CloudflareStorageService.remember(newer, in: defaults)
+        XCTAssertEqual(CloudflareStorageService.uploadedObjects(in: defaults).map(\.key), ["record/b.zip", "room/a.usdz"])
+        let replaced = CloudflareStorageService.UploadedObject(key: "room/a.usdz", name: "a.usdz", kind: .room, uploadedAt: Date(timeIntervalSince1970: 3))
+        CloudflareStorageService.remember(replaced, in: defaults)
+        XCTAssertEqual(CloudflareStorageService.uploadedObjects(in: defaults).map(\.key), ["room/a.usdz", "record/b.zip"])
+        CloudflareStorageService.forget(key: "room/a.usdz", in: defaults)
+        XCTAssertEqual(CloudflareStorageService.uploadedObjects(in: defaults).map(\.key), ["record/b.zip"])
+    }
+
+    func testDeleteSignsAndSendsDeleteThenForgetsTheObject() async throws {
+        let defaults = UserDefaults.standard
+        let object = CloudflareStorageService.UploadedObject(key: "record/x-1234abcd.zip", name: "x.zip", kind: .record, uploadedAt: Date())
+        CloudflareStorageService.remember(object)
+        defer { CloudflareStorageService.forget(key: object.key) }
+        let recorder = Recorder()
+        StubProtocol.handler = { request in
+            recorder.record(request)
+            if request.url?.path == "/sign" {
+                return (200, "application/json", Data("{\"url\":\"https://bucket.test/object\",\"key\":\"k\",\"method\":\"DELETE\",\"expiresAt\":0}".utf8))
+            }
+            return (204, "text/plain", Data())
+        }
+        let service = try CloudflareStorageService(baseURL: "https://storage.test", token: "secret")
+        try await service.delete(object)
+        XCTAssertEqual(recorder.requests.map { $0.url?.path }, ["/sign", "/object"])
+        XCTAssertEqual(recorder.requests[1].httpMethod, "DELETE")
+        XCTAssertTrue(CloudflareStorageService.uploadedObjects(in: defaults).isEmpty)
+    }
+
     func testUploadThrowsUnauthorizedWhenSigningIsRejected() async throws {
         try await withFile { file in
             StubProtocol.handler = { _ in (401, "text/plain", Data()) }
