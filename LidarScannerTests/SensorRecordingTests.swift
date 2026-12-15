@@ -46,6 +46,33 @@ final class SensorRecordingTests: XCTestCase {
         XCTAssertEqual(SensorRecordingSession.exifOrientation(device: .unknown, interface: .unknown), 6)
     }
 
+    func testBarometerAndHeadingSamplesRoundTrip() throws {
+        let barometer = BarometricSample(timestamp: 10.5, unixTime: 1_770_000_000, pressureKPa: 101.325, relativeAltitudeM: 2.5)
+        let heading = HeadingSample(timestamp: 11.25, unixTime: 1_770_000_001, trueHeading: 45.5,
+                                    magneticHeading: 46.0, accuracy: 5)
+        let barometerDecoded = try JSONDecoder().decode(BarometricSample.self, from: JSONEncoder().encode(barometer))
+        let headingDecoded = try JSONDecoder().decode(HeadingSample.self, from: JSONEncoder().encode(heading))
+        XCTAssertEqual(barometerDecoded, barometer)
+        XCTAssertEqual(headingDecoded, heading)
+    }
+
+    func testBundleWritesBarometerAndHeadingLines() throws {
+        let directory = try makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let writer = try RecordingBundleWriter(directory: directory)
+        let barometer = BarometricSample(timestamp: 10.5, unixTime: 1_770_000_000, pressureKPa: 101.325, relativeAltitudeM: 2.5)
+        let heading = HeadingSample(timestamp: 11.25, unixTime: 1_770_000_001, trueHeading: 45.5,
+                                    magneticHeading: 46.0, accuracy: 5)
+        writer.writeBarometer(barometer)
+        writer.writeHeading(heading)
+        writer.close()
+
+        let barometers: [BarometricSample] = try readLines("barometer.jsonl", from: directory)
+        let headings: [HeadingSample] = try readLines("heading.jsonl", from: directory)
+        XCTAssertEqual(barometers, [barometer])
+        XCTAssertEqual(headings, [heading])
+    }
+
     func testDepthWriterHeaderAndFrames() throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".raw")
         let writer = try DepthRecordingWriter(url: url, width: 4, height: 3)

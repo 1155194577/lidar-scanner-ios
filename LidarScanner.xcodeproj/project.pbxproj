@@ -8,6 +8,8 @@
 
 /* Begin PBXBuildFile section */
 		F10000000000000000000001 /* ScanShareService.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000002 /* ScanShareService.swift */; };
+		F1000000000000000000000B /* BarometerRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000000000000000000000C /* BarometerRecorder.swift */; };
+		F1000000000000000000000D /* HeadingRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000000000000000000000E /* HeadingRecorder.swift */; };
 		F10000000000000000000003 /* OnlineShareButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000004 /* OnlineShareButton.swift */; };
 		F10000000000000000000005 /* ScanShareServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000006 /* ScanShareServiceTests.swift */; };
 		09C8BBAB72BE69BBDE73BED8 /* OpenBox.usdz in Resources */ = {isa = PBXBuildFile; fileRef = 9798F21055C5CDEBEF097AA8 /* OpenBox.usdz */; };
@@ -104,6 +106,8 @@
 
 /* Begin PBXFileReference section */
 		F10000000000000000000002 /* ScanShareService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScanShareService.swift; sourceTree = "<group>"; };
+		F1000000000000000000000C /* BarometerRecorder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BarometerRecorder.swift; sourceTree = "<group>"; };
+		F1000000000000000000000E /* HeadingRecorder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HeadingRecorder.swift; sourceTree = "<group>"; };
 		F10000000000000000000004 /* OnlineShareButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnlineShareButton.swift; sourceTree = "<group>"; };
 		F10000000000000000000006 /* ScanShareServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScanShareServiceTests.swift; sourceTree = "<group>"; };
 		07EE6C86D82B1C9CBE223D48 /* LidarScannerUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = LidarScannerUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -259,6 +263,8 @@
 				86C1D1E620A18A53EC63D7A0 /* PrintJobManager.swift */,
 				0948124D94F88A05132C8D1C /* PrintService.swift */,
 				F10000000000000000000002 /* ScanShareService.swift */,
+				F1000000000000000000000C /* BarometerRecorder.swift */,
+				F1000000000000000000000E /* HeadingRecorder.swift */,
 				6F1E0D5C4B3A2918F7E6D5C4 /* RoomPlanExporter.swift */,
 				5AEE1F5D3FC4825BDA978F4C /* ScanStore.swift */,
 				3E85B1D9F4A27C6E0D93A5B8 /* SketchImageProcessor.swift */,
@@ -512,6 +518,8 @@
 				8D24E52EA9DBE0905CAD9F8B /* PrintJobManager.swift in Sources */,
 				4C5367025D965D1E2158BDC9 /* PrintService.swift in Sources */,
 				F10000000000000000000001 /* ScanShareService.swift in Sources */,
+				F1000000000000000000000B /* BarometerRecorder.swift in Sources */,
+				F1000000000000000000000D /* HeadingRecorder.swift in Sources */,
 				8D1E278A80A2CFC32F0A3705 /* PrintUploadPreview.swift in Sources */,
 				F5E1F4B69A346854F7F23658 /* RoomScanView.swift in Sources */,
 				74F3DA10CEEDBA6012D63E72 /* STLExporter.swift in Sources */,
