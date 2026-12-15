@@ -496,6 +496,7 @@ private struct UploadResult: Identifiable {
 }
 
 /// Lists the objects this app uploaded and lets the user download or delete each one.
+// shortcut: the list is device-local with no bucket LIST route, so uploads from another device or before a reinstall are invisible; add a token-protected /list when that matters.
 private struct ManageUploadsView: View {
     @AppStorage(CloudflareStorageService.baseURLKey) private var storageBaseURL = CloudflareStorageService.defaultBaseURL
     @State private var objects = CloudflareStorageService.uploadedObjects()
