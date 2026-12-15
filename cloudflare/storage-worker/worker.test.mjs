@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { register } from "node:module";
 import { test } from "node:test";
 
-// Map the Worker's CDN import of aws4fetch to a local stub so tests run offline.
+// Stub aws4fetch so tests exercise routing and validation without real signing.
 const stub = `
 export class AwsClient {
   constructor(options) { this.options = options; }
@@ -14,7 +14,7 @@ export class AwsClient {
 }`;
 register(`data:text/javascript,${encodeURIComponent(`
 export async function resolve(specifier, context, next) {
-  if (specifier.startsWith("https://")) {
+  if (specifier === "aws4fetch") {
     return { url: "data:text/javascript,${encodeURIComponent(stub)}", shortCircuit: true };
   }
   return next(specifier, context);

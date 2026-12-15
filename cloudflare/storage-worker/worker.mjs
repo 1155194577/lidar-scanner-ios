@@ -1,4 +1,4 @@
-import { AwsClient } from "https://cdn.jsdelivr.net/npm/aws4fetch@1.0.20/dist/aws4fetch.esm.mjs";
+import { AwsClient } from "aws4fetch";
 
 const BUCKET = "lidar-scan-storage";
 const KEY = /^(room|object|space|record|photo|face|sketch)\/[A-Za-z0-9 .()_-]{1,200}\.(usdz|stl|zip|glb)$/;
