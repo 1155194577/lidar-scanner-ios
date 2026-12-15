@@ -253,7 +253,7 @@ struct ScansListView: View {
     }
 
     private func upload(_ scan: ScanFile) async {
-        defer { if !Task.isCancelled { pendingUpload = nil } }
+        defer { if !Task.isCancelled || pendingUpload == scan { pendingUpload = nil } }
         do {
             let token = CloudflareStorageService.tokenAccount(for: storageBaseURL).flatMap(KeychainStore.read)
             let service = try CloudflareStorageService(baseURL: storageBaseURL, token: token)

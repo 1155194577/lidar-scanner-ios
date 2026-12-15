@@ -123,6 +123,9 @@ struct CloudflareStorageService {
     }
 
     private static let uploadsKeyPrefix = "cloudflareStorageUploads"
+    /// Upload and delete can finish at the same time (from different screens), and each
+    /// list update is a read-modify-write on UserDefaults, so they take turns.
+    private static let uploadsLock = NSLock()
 
     /// One list per server origin, so switching servers in Settings never mixes or loses entries.
     static func uploadsKey(for baseURL: String) -> String {
@@ -131,17 +134,21 @@ struct CloudflareStorageService {
     }
 
     static func uploadedObjects(for baseURL: String, in defaults: UserDefaults = .standard) -> [UploadedObject] {
-        load(key: uploadsKey(for: baseURL), in: defaults)
+        uploadsLock.withLock { load(key: uploadsKey(for: baseURL), in: defaults) }
     }
 
     static func remember(_ object: UploadedObject, for baseURL: String, in defaults: UserDefaults = .standard) {
         let key = uploadsKey(for: baseURL)
-        save(load(key: key, in: defaults).filter { $0.key != object.key } + [object], key: key, in: defaults)
+        uploadsLock.withLock {
+            save(load(key: key, in: defaults).filter { $0.key != object.key } + [object], key: key, in: defaults)
+        }
     }
 
     static func forget(key objectKey: String, for baseURL: String, in defaults: UserDefaults = .standard) {
         let key = uploadsKey(for: baseURL)
-        save(load(key: key, in: defaults).filter { $0.key != objectKey }, key: key, in: defaults)
+        uploadsLock.withLock {
+            save(load(key: key, in: defaults).filter { $0.key != objectKey }, key: key, in: defaults)
+        }
     }
 
     private static func load(key: String, in defaults: UserDefaults) -> [UploadedObject] {
