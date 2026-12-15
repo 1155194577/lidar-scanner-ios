@@ -26,19 +26,25 @@ struct CloudflareStorageService {
               token.rangeOfCharacter(from: .whitespacesAndNewlines) == nil else { throw StorageError.missingToken }
         self.endpoint = base.appendingPathComponent("sign")
         self.token = token
-        self.origin = base.absoluteString
+        self.origin = Self.origin(for: base)
         self.configuration = configuration
     }
 
     static func tokenAccount(for baseURL: String) -> String? {
-        guard let server = serverURL(baseURL), let host = server.host?.lowercased() else { return nil }
-        return "cloudflareStorageUploadToken:https://\(host):\(server.port ?? 443)"
+        guard let server = serverURL(baseURL) else { return nil }
+        return "cloudflareStorageUploadToken:\(origin(for: server))"
+    }
+
+    /// Scheme, host and port only: the same server under different paths keeps one token and one list.
+    private static func origin(for server: URL) -> String {
+        "https://\(server.host?.lowercased() ?? ""):\(server.port ?? 443)"
     }
 
     private static func serverURL(_ input: String) -> URL? {
         guard let url = URL(string: input.trimmingCharacters(in: .whitespacesAndNewlines)),
               url.scheme?.lowercased() == "https", let host = url.host, !host.isEmpty,
-              url.user == nil, url.password == nil, url.query == nil, url.fragment == nil else { return nil }
+              url.user == nil, url.password == nil, url.query == nil, url.fragment == nil,
+              url.path.isEmpty || url.path == "/" else { return nil }
         return url
     }
 
@@ -120,8 +126,8 @@ struct CloudflareStorageService {
 
     /// One list per server origin, so switching servers in Settings never mixes or loses entries.
     static func uploadsKey(for baseURL: String) -> String {
-        guard let server = serverURL(baseURL), let host = server.host?.lowercased() else { return uploadsKeyPrefix }
-        return "\(uploadsKeyPrefix):https://\(host):\(server.port ?? 443)"
+        guard let server = serverURL(baseURL) else { return uploadsKeyPrefix }
+        return "\(uploadsKeyPrefix):\(origin(for: server))"
     }
 
     static func uploadedObjects(for baseURL: String, in defaults: UserDefaults = .standard) -> [UploadedObject] {

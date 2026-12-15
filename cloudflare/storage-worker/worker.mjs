@@ -2,15 +2,17 @@ import { AwsClient } from "aws4fetch";
 
 const BUCKET = "lidar-scan-storage";
 const KEY = /^(room|object|space|record|photo|face|sketch)\/[A-Za-z0-9 .()_-]{1,200}\.(usdz|stl|zip|glb)$/;
-const MIN_EXPIRY = 60, MAX_EXPIRY = 604800;
+const MIN_EXPIRY = 60, MAX_EXPIRY = 604800, MAX_WRITE_EXPIRY = 900;
 
 export function validKey(key) {
   return typeof key === "string" && !key.includes("..") && !/[\x00-\x1f\x7f]/.test(key) && KEY.test(key);
 }
 
 export function expiry(method, expiresIn) {
-  const fallback = method === "GET" ? 3600 : 900;  if (expiresIn == null) return fallback;
-  return Math.min(MAX_EXPIRY, Math.max(MIN_EXPIRY, Math.round(expiresIn)));
+  const fallback = method === "GET" ? 3600 : 900;
+  const max = method === "GET" ? MAX_EXPIRY : MAX_WRITE_EXPIRY;
+  if (expiresIn == null) return fallback;
+  return Math.min(max, Math.max(MIN_EXPIRY, Math.round(expiresIn)));
 }
 
 export async function presign(env, key, method, expiresIn, now = Date.now()) {
@@ -43,6 +45,7 @@ function failure(status, error) {
 }
 
 async function sign(request, env) {
+  if (!env.UPLOAD_TOKEN) return failure(500, "The server is missing its upload token secret.");
   if (!await authorized(request, env.UPLOAD_TOKEN)) return failure(401, "An upload token is required.");
   let body;
   try {

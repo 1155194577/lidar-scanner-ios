@@ -72,10 +72,13 @@ test("validates method and body", async () => {
 
 test("clamps expiry and defaults per method", () => {
   assert.equal(expiry("PUT"), 900);
+  assert.equal(expiry("DELETE"), 900);
   assert.equal(expiry("GET"), 3600);
   assert.equal(expiry("PUT", 10), 60);
   assert.equal(expiry("GET", 10 ** 9), 604800);
-  assert.equal(expiry("PUT", 1200), 1200);
+  assert.equal(expiry("PUT", 10 ** 9), 900);
+  assert.equal(expiry("DELETE", 10 ** 9), 900);
+  assert.equal(expiry("PUT", 1200), 900);
   assert.equal(expiry("PUT", 119.6), 120);
 });
 

@@ -53,14 +53,26 @@ final class CloudflareStorageServiceTests: XCTestCase {
         XCTAssertThrowsError(try CloudflareStorageService(baseURL: "https://example.com?path=1", token: "example")) {
             guard case CloudflareStorageService.StorageError.invalidServer = $0 else { return XCTFail("Unexpected error: \($0)") }
         }
+        XCTAssertThrowsError(try CloudflareStorageService(baseURL: "https://example.com/sign", token: "example")) {
+            guard case CloudflareStorageService.StorageError.invalidServer = $0 else { return XCTFail("Unexpected error: \($0)") }
+        }
         XCTAssertThrowsError(try CloudflareStorageService(baseURL: "https://example.com", token: " ")) {
             guard case CloudflareStorageService.StorageError.missingToken = $0 else { return XCTFail("Unexpected error: \($0)") }
         }
     }
 
+    func testTokenAccountAndUploadsKeyIgnorePathsAndCase() throws {
+        let original = try XCTUnwrap(CloudflareStorageService.tokenAccount(for: "https://example.com"))
+        XCTAssertEqual(original, CloudflareStorageService.tokenAccount(for: " HTTPS://EXAMPLE.COM:443/ "))
+        XCTAssertEqual(CloudflareStorageService.uploadsKey(for: "https://example.com/team-a"),
+                       CloudflareStorageService.uploadsKey(for: "https://example.com/team-b"))
+        XCTAssertNotEqual(CloudflareStorageService.uploadsKey(for: "https://example.com"),
+                          CloudflareStorageService.uploadsKey(for: "https://other.example.com"))
+    }
+
     func testUploadTokenAccountsUseHTTPSOriginOnly() throws {
         let original = try XCTUnwrap(CloudflareStorageService.tokenAccount(for: "https://example.com"))
-        XCTAssertEqual(original, CloudflareStorageService.tokenAccount(for: " HTTPS://EXAMPLE.COM:443/path "))
+        XCTAssertEqual(original, CloudflareStorageService.tokenAccount(for: " HTTPS://EXAMPLE.COM:443/ "))
         XCTAssertNotEqual(original, CloudflareStorageService.tokenAccount(for: "https://other.example.com"))
         XCTAssertNotEqual(original, CloudflareStorageService.tokenAccount(for: "https://example.com:8443"))
         XCTAssertNil(CloudflareStorageService.tokenAccount(for: "http://example.com"))

@@ -29,6 +29,6 @@ node --test worker.test.mjs
 
 - `key` is required and must look like `<kind>/<name>.<ext>`, where `kind` is `room`, `object`, `space`, `record`, `photo`, `face` or `sketch`, and `ext` is `usdz`, `stl`, `zip` or `glb`. Names are 1–200 characters from letters, digits, spaces, and `. ( ) _ -`, in any position. Paths with `..`, a leading `/`, or control characters are rejected.
 - `method` is `PUT` (default), `GET` or `DELETE`.
-- `expiresIn` is seconds, clamped to 60–604800 (7 days) and rounded; a non-number is a `400`. It defaults to 900 for `PUT` and `DELETE` and 3600 for `GET`.
+- `expiresIn` is seconds, rounded and clamped to 60–604800 (7 days) for `GET` and 60–900 (15 minutes) for `PUT` and `DELETE`; a non-number is a `400`. It defaults to 900 for `PUT` and `DELETE` and 3600 for `GET`.
 
 The response is `{ url, key, method, expiresAt }` with `Cache-Control: no-store`. Send the upload body to `url` with `PUT`, fetch `url` for a download, or call `url` with `DELETE` to remove the object. Errors are `401` for a missing or wrong token, `400` for a bad key, method or body, `405` for a non-POST request, `404` for unknown paths, and `500` when signing fails (for example missing R2 secrets).
