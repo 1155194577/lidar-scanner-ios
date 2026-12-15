@@ -34,6 +34,14 @@ struct ObjectScanView: View {
             } else if let session = model.session {
                 ObjectCaptureView(session: session)
                     .ignoresSafeArea()
+                    .overlay(alignment: .topTrailing) {
+                        if session.state == .capturing && model.rescanHole == nil {
+                            WalkGuidanceCard(session: session)
+                                .padding(.top, 64)
+                                .padding(.trailing, 12)
+                                .accessibilityIdentifier("walkGuidanceCardOverlay")
+                        }
+                    }
                 VStack {
                     topBar
                     Spacer()
