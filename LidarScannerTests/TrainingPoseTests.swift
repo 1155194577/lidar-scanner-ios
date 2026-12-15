@@ -136,4 +136,90 @@ final class TrainingPoseTests: XCTestCase {
         XCTAssertEqual(TrainingPose.upright(intrinsics, exifOrientation: 5), intrinsics)
         XCTAssertEqual(TrainingPose.upright(intrinsics, exifOrientation: 0), intrinsics)
     }
+
+    /// A generic tilted, twisted rotation (orthonormal, right-handed) plus translation, column-major.
+    private let tiltedPose: [Float] = [0.36, -0.8, -0.48, 0,
+                                       0.48, 0.6, -0.64, 0,
+                                       0.8, 0, 0.6, 0,
+                                       1, 2, 3, 1]
+
+    func testUprightCameraRotatesColumnsForEachOrientation() {
+        // Identity camera axes plus a translation, so each expected column is readable by hand.
+        let pose: [Float] = [1, 0, 0, 0,  0, 1, 0, 0,  0, 0, 1, 0,  1, 2, 3, 1]
+        XCTAssertEqual(TrainingPose.uprightCamera(arkitPose: pose, exifOrientation: 1), pose)
+        XCTAssertEqual(TrainingPose.uprightCamera(arkitPose: pose, exifOrientation: 3),
+                       [-1, 0, 0, 0,  0, -1, 0, 0,  0, 0, 1, 0,  1, 2, 3, 1])
+        XCTAssertEqual(TrainingPose.uprightCamera(arkitPose: pose, exifOrientation: 6),
+                       [0, 1, 0, 0,  -1, 0, 0, 0,  0, 0, 1, 0,  1, 2, 3, 1])
+        XCTAssertEqual(TrainingPose.uprightCamera(arkitPose: pose, exifOrientation: 8),
+                       [0, -1, 0, 0,  1, 0, 0, 0,  0, 0, 1, 0,  1, 2, 3, 1])
+    }
+
+    func testUprightCameraQuarterTurnsInvertEachOther() {
+        let six = TrainingPose.uprightCamera(arkitPose: tiltedPose, exifOrientation: 6)
+        for (actual, expected) in zip(TrainingPose.uprightCamera(arkitPose: six, exifOrientation: 8), tiltedPose) {
+            XCTAssertEqual(actual, expected, accuracy: 1e-6)
+        }
+        let half = TrainingPose.uprightCamera(arkitPose: tiltedPose, exifOrientation: 3)
+        for (actual, expected) in zip(TrainingPose.uprightCamera(arkitPose: half, exifOrientation: 3), tiltedPose) {
+            XCTAssertEqual(actual, expected, accuracy: 1e-6)
+        }
+    }
+
+    func testUprightCameraStaysARotationForEveryOrientation() {
+        for orientation in [1, 3, 6, 8] {
+            let upright = TrainingPose.uprightCamera(arkitPose: tiltedPose, exifOrientation: orientation)
+            let columns = (0..<3).map { Array(upright[($0 * 4)..<($0 * 4 + 3)]) }
+            for column in columns {
+                XCTAssertEqual(column.reduce(0) { $0 + $1 * $1 }, 1, accuracy: 1e-5, "orientation \(orientation)")
+            }
+            for (a, b) in [(0, 1), (0, 2), (1, 2)] {
+                XCTAssertEqual(zip(columns[a], columns[b]).reduce(0) { $0 + $1.0 * $1.1 }, 0,
+                               accuracy: 1e-5, "orientation \(orientation)")
+            }
+            // Right-handed: det = c0 · (c1 × c2) = 1.
+            let (c0, c1, c2) = (columns[0], columns[1], columns[2])
+            let cross = [c1[1] * c2[2] - c1[2] * c2[1],
+                         c1[2] * c2[0] - c1[0] * c2[2],
+                         c1[0] * c2[1] - c1[1] * c2[0]]
+            XCTAssertEqual(zip(c0, cross).reduce(0) { $0 + $1.0 * $1.1 }, 1,
+                           accuracy: 1e-5, "orientation \(orientation)")
+            XCTAssertEqual(Array(upright[12..<16]), [1, 2, 3, 1])
+        }
+    }
+
+    func testUprightCameraIsIdentityForUnknownOrientationAndWrongLength() {
+        let pose: [Float] = [1, 0, 0, 0,  0, 1, 0, 0,  0, 0, 1, 0,  1, 2, 3, 1]
+        XCTAssertEqual(TrainingPose.uprightCamera(arkitPose: pose, exifOrientation: 0), pose)
+        XCTAssertEqual(TrainingPose.uprightCamera(arkitPose: pose, exifOrientation: 5), pose)
+        XCTAssertEqual(TrainingPose.uprightCamera(arkitPose: [1, 2, 3], exifOrientation: 6), [1, 2, 3])
+        XCTAssertEqual(TrainingPose.uprightCamera(arkitPose: [], exifOrientation: 6), [])
+    }
+
+    /// Camera-space ray through a pixel: x right, y up (pixel y grows down). The image centre is
+    /// at (W - 1) / 2, the same centre `TrainingPose.upright` reflects the principal point about.
+    private func ray(cx: Double, cy: Double, width: Int, height: Int) -> (x: Double, y: Double) {
+        (cx - (Double(width) - 1) / 2, -(cy - (Double(height) - 1) / 2))
+    }
+
+    func testUprightCameraMatchesUprightIntrinsics() {
+        let stored = ray(cx: intrinsics.cx, cy: intrinsics.cy,
+                         width: intrinsics.width, height: intrinsics.height)
+        // A camera axis (x right, y up, z forward) as the identity pose's columns.
+        let identity: [Float] = [1, 0, 0, 0,  0, 1, 0, 0,  0, 0, 1, 0,  0, 0, 0, 1]
+        for orientation in [1, 3, 6, 8] {
+            // Express the stored ray in the upright camera axes from uprightCamera.
+            let pose = TrainingPose.uprightCamera(arkitPose: identity, exifOrientation: orientation)
+            let uprightX = (x: Double(pose[0]), y: Double(pose[1]))
+            let uprightY = (x: Double(pose[4]), y: Double(pose[5]))
+            let mapped = (x: stored.x * uprightX.x + stored.y * uprightX.y,
+                          y: stored.x * uprightY.x + stored.y * uprightY.y)
+            // The same ray from the upright intrinsics.
+            let uprightIntrinsics = TrainingPose.upright(intrinsics, exifOrientation: orientation)
+            let upright = ray(cx: uprightIntrinsics.cx, cy: uprightIntrinsics.cy,
+                              width: uprightIntrinsics.width, height: uprightIntrinsics.height)
+            XCTAssertEqual(mapped.x, upright.x, accuracy: 1e-6, "orientation \(orientation)")
+            XCTAssertEqual(mapped.y, upright.y, accuracy: 1e-6, "orientation \(orientation)")
+        }
+    }
 }
