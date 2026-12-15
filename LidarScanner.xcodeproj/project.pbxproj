@@ -18,6 +18,10 @@
 		F1000000000000000000001C /* ColmapExportTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000000000000000000001D /* ColmapExportTests.swift */; };
 		F1000000000000000000001A /* RecordingUnzipTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000000000000000000001B /* RecordingUnzipTests.swift */; };
 		F10000000000000000000018 /* TrainingPoseTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000019 /* TrainingPoseTests.swift */; };
+		F10000000000000000000007 /* CloudflareStorageService.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000008 /* CloudflareStorageService.swift */; };
+		F10000000000000000000003 /* OnlineShareButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000004 /* OnlineShareButton.swift */; };
+		F10000000000000000000005 /* ScanShareServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000006 /* ScanShareServiceTests.swift */; };
+		F10000000000000000000009 /* CloudflareStorageServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000000000000000000000A /* CloudflareStorageServiceTests.swift */; };
 		09C8BBAB72BE69BBDE73BED8 /* OpenBox.usdz in Resources */ = {isa = PBXBuildFile; fileRef = 9798F21055C5CDEBEF097AA8 /* OpenBox.usdz */; };
 		0DC82092F32565199032FEAF /* ObjectScanGuideView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E49C636CBB0CB09E509412FD /* ObjectScanGuideView.swift */; };
 		12815EA379B5AEFDD3A4FB57 /* STLPreview.swift in Sources */ = {isa = PBXBuildFile; fileRef = 17B0A8367A49E6E815818FED /* STLPreview.swift */; };
@@ -126,6 +130,10 @@
 		F1000000000000000000001D /* ColmapExportTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ColmapExportTests.swift; sourceTree = "<group>"; };
 		F1000000000000000000001B /* RecordingUnzipTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordingUnzipTests.swift; sourceTree = "<group>"; };
 		F10000000000000000000019 /* TrainingPoseTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrainingPoseTests.swift; sourceTree = "<group>"; };
+		F10000000000000000000008 /* CloudflareStorageService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloudflareStorageService.swift; sourceTree = "<group>"; };
+		F10000000000000000000004 /* OnlineShareButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnlineShareButton.swift; sourceTree = "<group>"; };
+		F10000000000000000000006 /* ScanShareServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScanShareServiceTests.swift; sourceTree = "<group>"; };
+		F1000000000000000000000A /* CloudflareStorageServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloudflareStorageServiceTests.swift; sourceTree = "<group>"; };
 		07EE6C86D82B1C9CBE223D48 /* LidarScannerUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = LidarScannerUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		0948124D94F88A05132C8D1C /* PrintService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrintService.swift; sourceTree = "<group>"; };
 		11D27955B848FD430FD3595F /* FaceCapture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FaceCapture.swift; sourceTree = "<group>"; };
@@ -238,6 +246,7 @@
 				F1000000000000000000001D /* ColmapExportTests.swift */,
 				F1000000000000000000001B /* RecordingUnzipTests.swift */,
 				F10000000000000000000019 /* TrainingPoseTests.swift */,
+				F1000000000000000000000A /* CloudflareStorageServiceTests.swift */,
 				997E5FCD9C7E4D12A986ACB2 /* PointCloudWriterTests.swift */,
 				B2C0D06C38A2752396FCA0A0 /* OnDeviceMeshTests.swift */,
 				4289EA5932B1473E803BDB67 /* OnDeviceModelStoreTests.swift */,
@@ -295,6 +304,7 @@
 				F10000000000000000000015 /* ColmapExport.swift */,
 				F10000000000000000000013 /* RecordingUnzip.swift */,
 				F10000000000000000000011 /* TrainingPose.swift */,
+				F10000000000000000000008 /* CloudflareStorageService.swift */,
 				6F1E0D5C4B3A2918F7E6D5C4 /* RoomPlanExporter.swift */,
 				5AEE1F5D3FC4825BDA978F4C /* ScanStore.swift */,
 				3E85B1D9F4A27C6E0D93A5B8 /* SketchImageProcessor.swift */,
@@ -553,6 +563,7 @@
 				F10000000000000000000014 /* ColmapExport.swift in Sources */,
 				F10000000000000000000012 /* RecordingUnzip.swift in Sources */,
 				F10000000000000000000010 /* TrainingPose.swift in Sources */,
+				F10000000000000000000007 /* CloudflareStorageService.swift in Sources */,
 				8D1E278A80A2CFC32F0A3705 /* PrintUploadPreview.swift in Sources */,
 				F5E1F4B69A346854F7F23658 /* RoomScanView.swift in Sources */,
 				74F3DA10CEEDBA6012D63E72 /* STLExporter.swift in Sources */,
@@ -599,6 +610,7 @@
 				F1000000000000000000001C /* ColmapExportTests.swift in Sources */,
 				F1000000000000000000001A /* RecordingUnzipTests.swift in Sources */,
 				F10000000000000000000018 /* TrainingPoseTests.swift in Sources */,
+				F10000000000000000000009 /* CloudflareStorageServiceTests.swift in Sources */,
 				4853B6F871424D75968B9F20 /* PointCloudWriterTests.swift in Sources */,
 				0B1A29384756D5C4B3A29180 /* RoomPlanExporterTests.swift in Sources */,
 				5E0697DD80615CBBCD0B6552 /* OnDeviceMeshTests.swift in Sources */,

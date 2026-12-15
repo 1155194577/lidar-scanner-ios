@@ -1,6 +1,6 @@
 import Foundation
 
-enum ScanKind: String, CaseIterable {
+enum ScanKind: String, CaseIterable, Codable {
     case room = "Room"
     case object = "Object"
     case photo = "Photo Print"

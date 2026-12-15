@@ -66,6 +66,18 @@ struct SensorRecordView: View {
                 Label(String(format: "%02d:%02d", Int(capture.elapsed) / 60, Int(capture.elapsed) % 60),
                       systemImage: "record.circle").font(.title2).foregroundStyle(.red)
                     .accessibilityIdentifier("recordingDuration")
+            } else if capture.phase == .saving {
+                VStack(spacing: 6) {
+                    ProgressView(value: capture.saveProgress) {
+                        Text("Saving recording")
+                    } currentValueLabel: {
+                        Text("\(Int(capture.saveProgress * 100))%")
+                    }
+                    .tint(.white)
+                    .accessibilityIdentifier("savingProgress")
+                }
+                .padding(12)
+                .background(.black.opacity(0.45), in: RoundedRectangle(cornerRadius: 12))
             }
             Text("\(capture.frameCount) frames captured, \(capture.droppedFrames) dropped")
                 .font(.footnote.monospacedDigit()).foregroundStyle(.white)
@@ -127,6 +139,8 @@ final class SensorRecordingSession: NSObject, ObservableObject, ARSessionDelegat
     enum Phase: Equatable { case idle, recording, saving }
 
     @Published private(set) var phase: Phase = .idle
+    /// 0...1 while the recording is finalized and zipped.
+    @Published private(set) var saveProgress: Double = 0
     @Published private(set) var frameCount = 0
     @Published private(set) var droppedFrames = 0
     @Published private(set) var elapsed: TimeInterval = 0
@@ -214,6 +228,7 @@ final class SensorRecordingSession: NSObject, ObservableObject, ARSessionDelegat
             return
         }
         let endedUnixTime = Date().timeIntervalSince1970
+        saveProgress = 0
         phase = .saving
         stopCapture()
         let destination = store.newScanURL(kind: .record)
@@ -241,17 +256,25 @@ final class SensorRecordingSession: NSObject, ObservableObject, ARSessionDelegat
                     let keptAt = (try? FileManager.default.moveItem(at: directory, to: recovery)) == nil ? directory : recovery
                     throw RecordingArchive.RecoveryError(operation: "finish the recording", underlying: error, recoveryDirectory: keptAt)
                 }
+                // shortcut: the ZIP copy reports no byte progress, so the bar sits at 0.95 until it finishes; use a manual zipper if a stuck bar at large sizes matters
+                self.progress(0.95)
                 try RecordingArchive.publish(directory: directory, to: destination, zip: RecordingZip.zip)
             }
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 switch result {
-                case .success: savedURL = destination
+                case .success:
+                    saveProgress = 1
+                    savedURL = destination
                 case .failure(let error): failure = "Couldn't save the recording: \(error.localizedDescription)"
                 }
                 phase = .idle
             }
         }
+    }
+
+    private func progress(_ value: Double) {
+        Task { @MainActor [weak self] in self?.saveProgress = value }
     }
 
     func cancel() {

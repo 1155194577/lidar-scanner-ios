@@ -58,6 +58,20 @@ jobs:
             grep -E 'error:|Test Case .* failed' "$test_log" || true
           fi
 
+  storage-worker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Test the storage Worker
+        working-directory: cloudflare/storage-worker
+        run: |
+          npm ci
+          node --test worker.test.mjs
+
   simulator-build:
     runs-on: macos-15
     timeout-minutes: 15
