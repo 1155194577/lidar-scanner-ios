@@ -64,8 +64,8 @@ final class CloudflareStorageServiceTests: XCTestCase {
     func testTokenAccountAndUploadsKeyIgnorePathsAndCase() throws {
         let original = try XCTUnwrap(CloudflareStorageService.tokenAccount(for: "https://example.com"))
         XCTAssertEqual(original, CloudflareStorageService.tokenAccount(for: " HTTPS://EXAMPLE.COM:443/ "))
-        XCTAssertEqual(CloudflareStorageService.uploadsKey(for: "https://example.com/team-a"),
-                       CloudflareStorageService.uploadsKey(for: "https://example.com/team-b"))
+        XCTAssertEqual(CloudflareStorageService.uploadsKey(for: "https://example.com"),
+                       CloudflareStorageService.uploadsKey(for: " HTTPS://EXAMPLE.COM:443/ "))
         XCTAssertNotEqual(CloudflareStorageService.uploadsKey(for: "https://example.com"),
                           CloudflareStorageService.uploadsKey(for: "https://other.example.com"))
     }

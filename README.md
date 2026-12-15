@@ -19,7 +19,7 @@ Delete a scan in **My Scans** by swiping its row left, choosing **Delete** in th
 
 **Cloudflare Storage:** from **My Scans** or a scan's detail screen, **Upload to Cloudflare** sends any scan or recording (USDZ, STL or the recording ZIP) to your private R2 bucket through the storage Worker, and the app returns a signed download link that is valid for 7 days. The **Cloudflare Uploads** screen (the icloud button in the **My Scans** toolbar) lists what this app uploaded, can fetch a fresh download link for an object, and can delete objects from the bucket; deleting is permanent and the old links stop working. The upload list is stored on this device, so reinstalling the app loses the list (the objects stay in the bucket).
 
-Set the Worker URL and upload token in **Settings → Cloudflare Storage**. The default Worker URL is `https://lidar-scan-storage.1155194577.workers.dev`; the upload token is kept in the Keychain. To deploy your own Worker and bucket, see [`cloudflare/storage-worker/README.md`](cloudflare/storage-worker/README.md).
+Set the Worker URL and upload token in **Settings → Cloudflare Storage**. The default Worker URL is `https://lidar-scan-storage.1155194577.workers.dev`; the upload token is kept in the Keychain, device only, so it is not restored from a backup onto another device. To deploy your own Worker and bucket, see [`cloudflare/storage-worker/README.md`](cloudflare/storage-worker/README.md).
 
 **Requirements:** an iPhone or iPad Pro with LiDAR (iPhone 12 Pro or newer) on iOS 17 or later. Object Scan also needs an A14 chip or newer. The app opens on other devices and the simulator, but scanning shows an "unavailable" screen there.
 

@@ -108,6 +108,7 @@ struct ScansListView: View {
                     Label("Cloudflare Uploads", systemImage: "icloud")
                 }
                 .accessibilityIdentifier("manageUploadsButton")
+                .disabled(pendingUpload != nil)
             }
         }
     }
