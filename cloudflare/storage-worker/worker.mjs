@@ -9,8 +9,7 @@ export function validKey(key) {
 }
 
 export function expiry(method, expiresIn) {
-  const fallback = method === "GET" ? 3600 : 900;
-  if (expiresIn == null) return fallback;
+  const fallback = method === "GET" ? 3600 : 900;  if (expiresIn == null) return fallback;
   return Math.min(MAX_EXPIRY, Math.max(MIN_EXPIRY, Math.round(expiresIn)));
 }
 
@@ -53,7 +52,7 @@ async function sign(request, env) {
   }
   if (!body || typeof body !== "object") return failure(400, "Send a JSON body.");
   const method = body.method ?? "PUT";
-  if (method !== "PUT" && method !== "GET") return failure(400, "Method must be PUT or GET.");
+  if (!["PUT", "GET", "DELETE"].includes(method)) return failure(400, "Method must be PUT, GET or DELETE.");
   if (!validKey(body.key)) return failure(400, "Invalid key.");
   if (body.expiresIn != null && !Number.isFinite(body.expiresIn)) return failure(400, "expiresIn must be a number.");
   const expiresIn = expiry(method, body.expiresIn);

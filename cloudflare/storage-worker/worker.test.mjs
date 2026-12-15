@@ -57,13 +57,16 @@ test("accepts only well-formed keys", async () => {
 });
 
 test("validates method and body", async () => {
-  assert.equal((await post({ key: "room/a.usdz", method: "DELETE" })).status, 400);
+  assert.equal((await post({ key: "room/a.usdz", method: "PATCH" })).status, 400);
   assert.equal((await post({ key: "room/a.usdz", expiresIn: "soon" })).status, 400);
   assert.equal((await post("not json")).status, 400);
   assert.equal((await post("null")).status, 400);
   const get = await post({ key: "room/a.usdz", method: "GET" });
   assert.equal(get.status, 200);
   assert.equal((await get.json()).method, "GET");
+  const del = await post({ key: "room/a.usdz", method: "DELETE" });
+  assert.equal(del.status, 200);
+  assert.equal((await del.json()).method, "DELETE");
 });
 
 test("clamps expiry and defaults per method", () => {
