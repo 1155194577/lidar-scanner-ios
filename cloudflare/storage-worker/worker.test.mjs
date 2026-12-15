@@ -46,6 +46,7 @@ test("accepts only well-formed keys", async () => {
   for (const key of [
     "room/scan.usdz", "object/My Scan (1).glb", "space/x_y-z.stl", "record/r.zip", "photo/p.glb", "face/f.usdz", "sketch/s.stl",
     "record/ My scan-01234567.zip", "photo/-dash.glb", "object/.(weird) name-.usdz",
+    "room/" + "a".repeat(200) + ".usdz",
   ]) assert.ok(validKey(key), key);
   for (const key of [
     "room/../secret.usdz", "/room/a.usdz", "room/a.txt", "room/.usdz", "other/a.usdz", "room/a/b.usdz",
@@ -88,6 +89,8 @@ test("returns a presigned URL with no-store caching", async () => {
   assert.match(url, /X-Amz-Expires=120/);
   assert.match(url, /X-Amz-Signature=test-signature/);
   assert.ok(new Date(expiresAt) - Date.now() > 100 * 1000);
+  const spaced = await (await post({ key: "object/My Scan (1).glb" })).json();
+  assert.match(spaced.url, /\/lidar-scan-storage\/object\/My%20Scan%20\(1\)\.glb\?/);
 });
 
 test("routes only POST /sign", async () => {

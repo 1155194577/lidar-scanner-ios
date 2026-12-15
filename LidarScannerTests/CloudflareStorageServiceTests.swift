@@ -222,11 +222,30 @@ final class CloudflareStorageServiceTests: XCTestCase {
         }
     }
 
-    private func withFile(_ body: (URL) async throws -> Void) async throws {
+    func testUploadAcceptsEverySupportedExtensionWithItsContentType() async throws {
+        let cases = [("scan.usdz", "application/octet-stream"), ("part.stl", "application/octet-stream"),
+                     ("model.glb", "application/octet-stream"), ("recording.zip", "application/zip")]
+        for (name, type) in cases {
+            try await withFile(name) { file in
+                let recorder = Recorder()
+                StubProtocol.handler = { request in
+                    recorder.record(request)
+                    if request.url?.path == "/sign" {
+                        return (200, "application/json", Data("{\"url\":\"https://bucket.test/object\",\"key\":\"k\",\"method\":\"PUT\",\"expiresAt\":0}".utf8))
+                    }
+                    return (200, "text/plain", Data())
+                }
+                _ = try await makeService().upload(file, kind: .object)
+                XCTAssertEqual(recorder.requests[1].value(forHTTPHeaderField: "Content-Type"), type, name)
+            }
+        }
+    }
+
+    private func withFile(_ name: String = "recording.zip", _ body: (URL) async throws -> Void) async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
         defer { try? FileManager.default.removeItem(at: directory) }
-        let file = directory.appendingPathComponent("recording.zip")
+        let file = directory.appendingPathComponent(name)
         try Data("PK payload".utf8).write(to: file)
         try await body(file)
     }

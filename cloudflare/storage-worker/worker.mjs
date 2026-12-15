@@ -69,7 +69,8 @@ export default {
         return await sign(request, env);
       }
       return failure(404, "Not found.");
-    } catch {
+    } catch (error) {
+      console.error(error);
       return failure(500, "Couldn't sign the request. Try again later.");
     }
   },
