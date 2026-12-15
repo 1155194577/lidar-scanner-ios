@@ -62,12 +62,15 @@ final class TrainingExportTests: XCTestCase {
 
     private let intrinsics = CameraIntrinsics(fx: 1000, fy: 900, cx: 480, cy: 360, width: 960, height: 720)
 
-    private func frame(_ path: String, translation: [Float] = [0, 0, 0],
+    private func frame(_ path: String, translation: [Float] = [0, 0, 0], orientation: Int = 1,
                        intrinsics: CameraIntrinsics? = nil) -> TrainingExport.TrainingFrame {
-        TrainingExport.TrainingFrame(
-            filePath: path,
-            transform: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, translation[0], translation[1], translation[2], 1],
-            intrinsics: intrinsics ?? self.intrinsics)
+        var transform = TrainingExport.trainingPose(
+            [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], exifOrientation: orientation)
+        transform[12] = translation[0]
+        transform[13] = translation[1]
+        transform[14] = translation[2]
+        return TrainingExport.TrainingFrame(filePath: path, transform: transform,
+                                            intrinsics: intrinsics ?? self.intrinsics)
     }
 
     private func json(_ frames: [TrainingExport.TrainingFrame]) throws -> [String: Any] {
@@ -110,6 +113,18 @@ final class TrainingExportTests: XCTestCase {
         XCTAssertEqual(rows[1], [2, 5, 8, 11])
         XCTAssertEqual(rows[2], [3, 6, 9, 12])
         XCTAssertEqual(rows[3], [0, 0, 0, 1])
+    }
+
+    func testUprightPoseKeepsCameraRightAlongWorldX() throws {
+        let rows = try matrix(XCTUnwrap(entries(try json([frame("images/000000.jpg", orientation: 1)])).first))
+        XCTAssertEqual([rows[0][0], rows[1][0], rows[2][0]], [1, 0, 0])
+    }
+
+    func testPortraitPosePointsCameraRightAlongWorldUp() throws {
+        // EXIF 6 turns the frame upright: image right becomes world +Z, image up becomes -X.
+        let rows = try matrix(XCTUnwrap(entries(try json([frame("images/000000.jpg", orientation: 6)])).first))
+        XCTAssertEqual([rows[0][0], rows[1][0], rows[2][0]], [0, 0, 1])
+        XCTAssertEqual([rows[0][1], rows[1][1], rows[2][1]], [-1, 0, 0])
     }
 
     func testDifferingIntrinsicsGoIntoEveryFrame() throws {

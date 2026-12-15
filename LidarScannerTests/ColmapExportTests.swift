@@ -119,6 +119,114 @@ final class ColmapExportTests: XCTestCase {
                                                        to: export.appendingPathComponent("colmap")))
     }
 
+    /// Proves the nerfstudio → COLMAP conversion is geometrically faithful, not just
+    /// self-consistent: one world point projects to the same pixel through the
+    /// transforms.json camera-to-world (OpenGL) and through the COLMAP world-to-camera
+    /// (OpenCV) that `ColmapExport` wrote out.
+    func testNerfstudioConversionPreservesProjection() throws {
+        let export = try makeDirectory()
+        defer { try? FileManager.default.removeItem(at: export) }
+        let flX = 700.0, flY = 710.0, centerX = 400.0, centerY = 300.0, width = 800, height = 600
+
+        // A non-trivial rigid c2w. transforms.json stores camera-to-world in the OpenGL
+        // camera frame (x right, y up, z towards the viewer), so the columns of R are the
+        // camera's right/up/back axes in world space and t is the camera centre.
+        let R = rotation((w: 0.5, x: -0.3, y: 0.8, z: 0.1))
+        let t = [1.5, -2.0, 3.0]
+        let c2w = [
+            [R[0][0], R[0][1], R[0][2], t[0]],
+            [R[1][0], R[1][1], R[1][2], t[1]],
+            [R[2][0], R[2][1], R[2][2], t[2]],
+            [0.0, 0.0, 0.0, 1.0],
+        ]
+        try write([
+            "fl_x": flX, "fl_y": flY, "cx": centerX, "cy": centerY, "w": width, "h": height,
+            "frames": [["file_path": "images/000000.jpg", "transform_matrix": c2w]],
+        ], to: export)
+        try writeImages(["000000.jpg"], to: export)
+
+        let output = export.appendingPathComponent("colmap", isDirectory: true)
+        try ColmapExport.lichtfeld(fromNerfstudio: export, to: output)
+
+        // cameras.txt: "<id> PINHOLE w h fx fy cx cy".
+        let camera = try lines(output.appendingPathComponent("sparse/0/cameras.txt"))[1]
+            .split(separator: " ").map(String.init)
+        XCTAssertEqual(camera[1], "PINHOLE")
+        let fx = try XCTUnwrap(Double(camera[4]))
+        let fy = try XCTUnwrap(Double(camera[5]))
+        let cx = try XCTUnwrap(Double(camera[6]))
+        let cy = try XCTUnwrap(Double(camera[7]))
+        XCTAssertEqual(fx, flX, accuracy: 1e-9)
+        XCTAssertEqual(fy, flY, accuracy: 1e-9)
+        XCTAssertEqual(cx, centerX, accuracy: 1e-9)
+        XCTAssertEqual(cy, centerY, accuracy: 1e-9)
+
+        // images.txt: "<id> QW QX QY QZ TX TY TZ <camera_id> <name>", then an empty line.
+        // COLMAP's qvec/tvec are world-to-camera: p_cam = R_w2c P + t_w2c.
+        let image = try lines(output.appendingPathComponent("sparse/0/images.txt"))[2]
+            .split(separator: " ").map(String.init)
+        let qw = try XCTUnwrap(Double(image[1]))
+        let qx = try XCTUnwrap(Double(image[2]))
+        let qy = try XCTUnwrap(Double(image[3]))
+        let qz = try XCTUnwrap(Double(image[4]))
+        let tx = try XCTUnwrap(Double(image[5]))
+        let ty = try XCTUnwrap(Double(image[6]))
+        let tz = try XCTUnwrap(Double(image[7]))
+        let R_w2c = rotation((w: qw, x: qx, y: qy, z: qz))
+        let t_w2c = [tx, ty, tz]
+
+        // Camera centre plus an offset expressed in the OpenGL camera frame: a little to
+        // the right, a little down, and 5 units along the viewing direction (-z). The
+        // point is in front of the camera and projects off-centre but inside 800x600.
+        let offset = [0.8, -0.5, -5.0]
+        let P = (0..<3).map { row in
+            t[row] + (0..<3).reduce(0) { $0 + R[row][$1] * offset[$1] }
+        }
+
+        // (a) transforms.json path. OpenGL camera: x right, y up, z towards the viewer,
+        // so a visible point has z < 0 and depth = -z. Columns grow with camera x, while
+        // rows grow down as y grows up:
+        //   u = cx + fx x / depth = cx - fx x / z
+        //   v = cy - fy y / depth = cy + fy y / z
+        let d = (0..<3).map { P[$0] - t[$0] }
+        let pGL = (0..<3).map { row in
+            (0..<3).reduce(0) { $0 + R[$1][row] * d[$1] } // (Rᵀ d)[row]
+        }
+        XCTAssertLessThan(pGL[2], 0, "z < 0 means in front of an OpenGL camera")
+        let uGL = cx - fx * pGL[0] / pGL[2]
+        let vGL = cy + fy * pGL[1] / pGL[2]
+
+        // (b) COLMAP path. OpenCV camera: x right, y down, z forward, so depth = z and
+        // both image axes line up with the camera axes:
+        //   u = cx + fx x / z
+        //   v = cy + fy y / z
+        let pCV = (0..<3).map { row in
+            t_w2c[row] + (0..<3).reduce(0) { $0 + R_w2c[row][$1] * P[$1] }
+        }
+        XCTAssertGreaterThan(pCV[2], 0, "z > 0 means in front of an OpenCV camera")
+        let uCV = cx + fx * pCV[0] / pCV[2]
+        let vCV = cy + fy * pCV[1] / pCV[2]
+
+        XCTAssertGreaterThan(uGL, 0)
+        XCTAssertLessThan(uGL, Double(width))
+        XCTAssertGreaterThan(vGL, 0)
+        XCTAssertLessThan(vGL, Double(height))
+        XCTAssertEqual(uGL, uCV, accuracy: 1e-6)
+        XCTAssertEqual(vGL, vCV, accuracy: 1e-6)
+    }
+
+    /// Unit quaternion (w, x, y, z) to a rotation matrix, the convention COLMAP uses for
+    /// qvec: p_cam = R P + t.
+    private func rotation(_ q: (w: Double, x: Double, y: Double, z: Double)) -> [[Double]] {
+        let n = (q.w * q.w + q.x * q.x + q.y * q.y + q.z * q.z).squareRoot()
+        let w = q.w / n, x = q.x / n, y = q.y / n, z = q.z / n
+        return [
+            [1 - 2 * (y * y + z * z), 2 * (x * y - w * z), 2 * (x * z + w * y)],
+            [2 * (x * y + w * z), 1 - 2 * (x * x + z * z), 2 * (y * z - w * x)],
+            [2 * (x * z - w * y), 2 * (y * z + w * x), 1 - 2 * (x * x + y * y)],
+        ]
+    }
+
     private func makeDirectory() throws -> URL {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)

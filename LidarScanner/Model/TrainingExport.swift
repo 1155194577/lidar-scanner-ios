@@ -98,7 +98,7 @@ enum TrainingExport {
         for info in selection.frames {
             try Task.checkCancellation()
             guard let frame = kept[info.index] else { continue }
-            let pose = TrainingPose.blenderCameraToWorld(arkitPose: frame.pose)
+            let pose = trainingPose(frame.pose, exifOrientation: frame.imageOrientation)
             guard pose.count == 16 else { continue }
             let jpegURL = framesURL.appendingPathComponent(String(format: "%06d.jpg", info.imageIndex))
             let orientation = CGImagePropertyOrientation(rawValue: UInt32(clamping: frame.imageOrientation)) ?? .up
@@ -186,6 +186,13 @@ enum TrainingExport {
     private static func intrinsicsFields(_ intrinsics: CameraIntrinsics) -> [String: Any] {
         ["fl_x": intrinsics.fx, "fl_y": intrinsics.fy, "cx": intrinsics.cx, "cy": intrinsics.cy,
          "w": intrinsics.width, "h": intrinsics.height]
+    }
+
+    /// The training pose of a stored frame: rotate the camera axes upright with the image
+    /// orientation first, then apply the world rotation.
+    static func trainingPose(_ pose: [Float], exifOrientation: Int) -> [Float] {
+        TrainingPose.blenderCameraToWorld(
+            arkitPose: TrainingPose.uprightCamera(arkitPose: pose, exifOrientation: exifOrientation))
     }
 
     /// nerfstudio wants transform_matrix row-major, but the poses are column-major.
