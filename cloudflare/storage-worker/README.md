@@ -7,12 +7,13 @@ The iOS app uploads scans and recordings to the private R2 bucket `lidar-scan-st
 From this directory, use Node.js 22+ and authenticate Wrangler with a Cloudflare token permitted to deploy Workers and manage the R2 bucket:
 
 ```sh
+npm install
 npx wrangler@4.167.0 r2 bucket create lidar-scan-storage
-npx wrangler@4.167.0 deploy
 npx wrangler@4.167.0 secret put UPLOAD_TOKEN
 npx wrangler@4.167.0 secret put R2_ACCESS_KEY_ID
 npx wrangler@4.167.0 secret put R2_SECRET_ACCESS_KEY
 npx wrangler@4.167.0 secret put R2_ACCOUNT_ID
+npx wrangler@4.167.0 deploy
 node --test worker.test.mjs
 ```
 

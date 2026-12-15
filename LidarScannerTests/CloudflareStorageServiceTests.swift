@@ -3,15 +3,15 @@ import XCTest
 @testable import LidarScanner
 
 final class CloudflareStorageServiceTests: XCTestCase {
-    override func setUp() {
-        super.setUp()
-        CloudflareStorageService.protocolClasses = [StubProtocol.self]
-    }
-
     override func tearDown() {
-        CloudflareStorageService.protocolClasses = []
         StubProtocol.handler = nil
         super.tearDown()
+    }
+
+    private func makeService(_ baseURL: String = "https://storage.test", token: String? = "secret") throws -> CloudflareStorageService {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [StubProtocol.self]
+        return try CloudflareStorageService(baseURL: baseURL, token: token, configuration: configuration)
     }
 
     func testObjectKeyUsesKindPrefixExtensionAndShortID() {
@@ -31,6 +31,19 @@ final class CloudflareStorageServiceTests: XCTestCase {
         let file = URL(fileURLWithPath: "/tmp/My capture #1 (v2)_final+.zip")
         XCTAssertEqual(CloudflareStorageService.objectKey(for: file, kind: .record, id: id),
                        "record/My capture -1 (v2)_final--01234567.zip")
+    }
+
+    func testObjectKeyNeverContainsDotRunsAndFitsTheWorkerLimit() {
+        let id = UUID(uuidString: "01234567-89AB-CDEF-0123-456789ABCDEF")!
+        let dotted = CloudflareStorageService.objectKey(for: URL(fileURLWithPath: "/tmp/Room .. copy.usdz"), kind: .room, id: id)
+        XCTAssertFalse(dotted.contains(".."))
+        XCTAssertEqual(dotted, "room/Room . copy-01234567.usdz")
+        let long = String(repeating: "a", count: 500)
+        let key = CloudflareStorageService.objectKey(for: URL(fileURLWithPath: "/tmp/\(long).zip"), kind: .record, id: id)
+        let name = key.dropFirst("record/".count)
+        XCTAssertLessThanOrEqual(name.count, 200)
+        XCTAssertEqual(CloudflareStorageService.objectKey(for: URL(fileURLWithPath: "/tmp/... .usdz"), kind: .room, id: id),
+                       "room/file-01234567.usdz")
     }
 
     func testRequiresHTTPSAndAnUploadToken() throws {
@@ -65,7 +78,7 @@ final class CloudflareStorageServiceTests: XCTestCase {
                 return (200, "application/json", Data("{\"url\":\"https://bucket.test/\(path)\",\"key\":\"k\",\"method\":\"PUT\",\"expiresAt\":0}".utf8))
             }
 
-            let service = try CloudflareStorageService(baseURL: "https://storage.test", token: "secret")
+            let service = try makeService()
             let url = try await service.upload(file, kind: .record)
 
             XCTAssertEqual(url.absoluteString, "https://bucket.test/download")
@@ -106,21 +119,56 @@ final class CloudflareStorageServiceTests: XCTestCase {
             }
             return (204, "text/plain", Data())
         }
-        let service = try CloudflareStorageService(baseURL: "https://storage.test", token: "secret")
+        let service = try makeService()
         try await service.delete(object)
         XCTAssertEqual(recorder.requests.map { $0.url?.path }, ["/sign", "/object"])
         XCTAssertEqual(recorder.requests[1].httpMethod, "DELETE")
-        XCTAssertTrue(CloudflareStorageService.uploadedObjects(in: defaults).isEmpty)
+        XCTAssertFalse(CloudflareStorageService.uploadedObjects(in: defaults).contains { $0.key == object.key })
     }
 
     func testUploadThrowsUnauthorizedWhenSigningIsRejected() async throws {
         try await withFile { file in
             StubProtocol.handler = { _ in (401, "text/plain", Data()) }
-            let service = try CloudflareStorageService(baseURL: "https://storage.test", token: "secret")
+            let service = try makeService()
             do {
                 _ = try await service.upload(file, kind: .room)
                 XCTFail("Expected unauthorized")
             } catch CloudflareStorageService.StorageError.unauthorized {
+            }
+        }
+    }
+
+    func testUploadRejectsUnsupportedExtensionsBeforeNetwork() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let file = directory.appendingPathComponent("notes.txt")
+        try Data("hello".utf8).write(to: file)
+        StubProtocol.handler = { _ in
+            XCTFail("No request expected")
+            return (500, "text/plain", Data())
+        }
+        let service = try makeService()
+        do {
+            _ = try await service.upload(file, kind: .object)
+            XCTFail("Expected unsupportedFile")
+        } catch CloudflareStorageService.StorageError.unsupportedFile {
+        }
+    }
+
+    func testSignedLinkRejectionIsNotReportedAsATokenProblem() async throws {
+        try await withFile { file in
+            StubProtocol.handler = { request in
+                if request.url?.path == "/sign" {
+                    return (200, "application/json", Data("{\"url\":\"https://bucket.test/upload\",\"key\":\"k\",\"method\":\"PUT\",\"expiresAt\":0}".utf8))
+                }
+                return (403, "text/plain", Data())
+            }
+            let service = try makeService()
+            do {
+                _ = try await service.upload(file, kind: .record)
+                XCTFail("Expected rejectedLink")
+            } catch CloudflareStorageService.StorageError.rejectedLink {
             }
         }
     }

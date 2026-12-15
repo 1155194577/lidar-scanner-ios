@@ -67,10 +67,13 @@ struct ScansListView: View {
                     .frame(maxWidth: .infinity)
                     .background(.regularMaterial)
             } else if let pendingUpload {
-                ProgressView("Uploading \(pendingUpload.name)…")
-                    .padding()
-                    .frame(maxWidth: .infinity)
-                    .background(.regularMaterial)
+                HStack {
+                    ProgressView("Uploading \(pendingUpload.name)…")
+                    Spacer()
+                    Button("Cancel") { self.pendingUpload = nil }
+                }
+                .padding()
+                .background(.regularMaterial)
             }
         }
         .task(id: pendingExport) {
@@ -385,10 +388,13 @@ private struct ScanDetailView: View {
                     .background(.regularMaterial)
                     .clipShape(RoundedRectangle(cornerRadius: 12))
             } else if pendingUpload {
-                ProgressView("Uploading\u{2026}")
-                    .padding()
-                    .background(.regularMaterial)
-                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                HStack {
+                    ProgressView("Uploading\u{2026}")
+                    Button("Cancel") { pendingUpload = false }
+                }
+                .padding()
+                .background(.regularMaterial)
+                .clipShape(RoundedRectangle(cornerRadius: 12))
             }
         }
         .task(id: pendingPlanExport) {
