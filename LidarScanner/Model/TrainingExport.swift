@@ -101,7 +101,8 @@ enum TrainingExport {
             let pose = trainingPose(frame.pose, exifOrientation: frame.imageOrientation)
             guard pose.count == 16 else { continue }
             let jpegURL = framesURL.appendingPathComponent(String(format: "%06d.jpg", info.imageIndex))
-            let orientation = CGImagePropertyOrientation(rawValue: UInt32(clamping: frame.imageOrientation)) ?? .up
+            let orientation = [1, 3, 6, 8].contains(frame.imageOrientation)
+                ? CGImagePropertyOrientation(rawValue: UInt32(frame.imageOrientation)) ?? .up : .up
             guard let data = try? Data(contentsOf: jpegURL),
                   let image = CIImage(data: data)?.oriented(orientation),
                   let jpeg = context.jpegRepresentation(of: image, colorSpace: colorSpace, options: encoder)

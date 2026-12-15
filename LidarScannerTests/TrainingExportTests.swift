@@ -127,6 +127,23 @@ final class TrainingExportTests: XCTestCase {
         XCTAssertEqual([rows[0][1], rows[1][1], rows[2][1]], [-1, 0, 0])
     }
 
+    func testTrainingPoseAppliesTheWorldRotationOutsideTheCameraRotation() {
+        // Camera uprighting right-multiplies (pose · M), the world rotation left-multiplies
+        // (G · pose): the result must be G · pose · M. Applying M on the world side would
+        // rotate the camera about a world axis instead of its own, which tilts the view.
+        let c = Float(0.5).squareRoot()
+        let tilted: [Float] = [1, 0, 0, 0,
+                               0, c, c, 0,
+                               0, -c, c, 0,
+                               1, 2, 3, 1]
+        let expected = TrainingPose.blenderCameraToWorld(
+            arkitPose: TrainingPose.uprightCamera(arkitPose: tilted, exifOrientation: 6))
+        XCTAssertEqual(TrainingExport.trainingPose(tilted, exifOrientation: 6), expected)
+        // The camera keeps its view direction; a world-side camera rotation would change it.
+        XCTAssertEqual(Array(expected[8..<11]),
+                       Array(TrainingPose.blenderCameraToWorld(arkitPose: tilted)[8..<11]))
+    }
+
     func testDifferingIntrinsicsGoIntoEveryFrame() throws {
         let other = CameraIntrinsics(fx: 500, fy: 500, cx: 100, cy: 100, width: 200, height: 200)
         let document = try json([frame("images/000000.jpg"), frame("images/000001.jpg", intrinsics: other)])
