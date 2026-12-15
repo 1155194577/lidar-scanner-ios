@@ -253,6 +253,20 @@ final class CloudflareStorageServiceTests: XCTestCase {
         }
     }
 
+    func testSignedLinkResponseMustBeHTTPSWithoutUserinfo() async throws {
+        for url in ["http://bucket.test/x", "https://user@bucket.test/x"] {
+            StubProtocol.handler = { _ in
+                (200, "application/json", Data("{\"url\":\"\(url)\",\"key\":\"k\",\"method\":\"GET\",\"expiresAt\":0}".utf8))
+            }
+            let service = try makeService()
+            do {
+                _ = try await service.downloadURL(for: .init(key: "room/a.usdz", name: "a.usdz", kind: .room, uploadedAt: Date()))
+                XCTFail("Expected invalidResponse for \(url)")
+            } catch CloudflareStorageService.StorageError.invalidResponse {
+            }
+        }
+    }
+
     private func withFile(_ name: String = "recording.zip", _ body: (URL) async throws -> Void) async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)

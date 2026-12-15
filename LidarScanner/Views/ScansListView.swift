@@ -55,6 +55,7 @@ struct ScansListView: View {
             }
         }
         .disabled(pendingExport != nil || pendingUpload != nil)
+        .onDisappear { pendingUpload = nil }
         .navigationTitle("My Scans")
         .onAppear(perform: store.reload)
         .navigationDestination(item: $selectedScan) { scan in
@@ -254,7 +255,7 @@ struct ScansListView: View {
     }
 
     private func upload(_ scan: ScanFile) async {
-        defer { if !Task.isCancelled || pendingUpload == scan { pendingUpload = nil } }
+        defer { if !Task.isCancelled { pendingUpload = nil } }
         do {
             let token = CloudflareStorageService.tokenAccount(for: storageBaseURL).flatMap(KeychainStore.read)
             let service = try CloudflareStorageService(baseURL: storageBaseURL, token: token)

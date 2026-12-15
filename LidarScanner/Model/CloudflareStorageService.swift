@@ -91,6 +91,8 @@ struct CloudflareStorageService {
         request.setValue(type, forHTTPHeaderField: "Content-Type")
         let (_, response) = try await send(request, fromFile: file)
         try Self.check(response, signing: false)
+        // shortcut: a cancel between the PUT and this response can leave the object in R2 with no local
+        // entry; add a bucket LIST route or a reconcile step when orphaned objects matter.
         let object = UploadedObject(key: key, name: file.lastPathComponent, kind: kind, uploadedAt: Date())
         Self.remember(object, for: origin)
         return object
