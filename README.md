@@ -19,6 +19,19 @@ Delete a scan in **My Scans** by swiping its row left, choosing **Delete** in th
 
 **Requirements:** an iPhone or iPad Pro with LiDAR (iPhone 12 Pro or newer) on iOS 17 or later. Object Scan also needs an A14 chip or newer. The app opens on other devices and the simulator, but scanning shows an "unavailable" screen there.
 
+## Try it in a browser
+
+Every CI run builds the app for the **iOS Simulator** and uploads it as the `LidarScanner-simulator` artifact. To run the app in a web browser with no Mac or iPhone:
+
+1. Open the repo's **Actions** tab, click the latest CI run on `main`, and download the **LidarScanner-simulator** artifact from the *Artifacts* section (needs a GitHub login).
+2. Unzip the downloaded artifact once — you get `LidarScanner.app.zip`.
+3. Sign in to a free [appetize.io](https://appetize.io/upload) account and upload `LidarScanner.app.zip` (Appetize expects the `.zip` containing `LidarScanner.app`, not an unzipped `.app` folder).
+4. Pick an iPhone model and tap **Run** — the app boots in the browser and you can tap through it like a real simulator.
+
+**What works in a browser:** the home screen, My Scans library, Settings, print-server configuration and the Sketch to 3D photo flow's interface. **What cannot work without real hardware:** anything that needs the LiDAR sensor or ARKit (Room/Object/Space/Photo/Face Scan show their "unavailable" screens, and the browser session has no camera). For full testing, install on an iPhone as described below.
+
+To run the same build in a local iOS Simulator on a Mac, unzip `LidarScanner.app.zip` to get `LidarScanner.app`, then drag it onto a simulator window or run `xcrun simctl install booted LidarScanner.app`. Paid cloud-device services like **BrowserStack App Live** can also load the app, but they need an Apple-signed .ipa and a paid plan; Appetize with the unsigned simulator build is the free path.
+
 ## Install on your iPhone with a free Apple ID
 
 You need a Mac with Xcode 16 or newer. No paid developer account is needed.
@@ -42,7 +55,7 @@ Apps signed with a free Personal Team expire after 7 days; reconnect the phone a
 - **Sketch to 3D:** no LiDAR needed. Photograph a drawing on plain paper (or pick one from your photo library), set the print height and tap **Build 3D Model**. The app finds the page, keeps the dark ink's colour and builds the model on this iPhone with the same offline TripoSR models as Offline Photo Print (tap **Download Model** once, 411 MB). Thick, closed outlines give the best models; blank paper is ignored. Finished models are saved under **Sketches** in My Scans and print like any other STL.
 
 Sketch to 3D and Photo Print can preview and share a separate colour model (GLB) when colour is available. Offline jobs use a small optional decoder downloaded on demand. The STL remains the print file; the server's colour preview shows the original reconstruction, before any LiDAR fusion or print preparation.
-- **Object Scan:** follow the five-step guide to choose a matte, textured object and set up even light and a contrasting surface. Tap **Start Scanning**, **Continue**, fit the box snugly, then **Start Capture**. Stay about 30–60 cm away and circle slowly for three passes: chest height, lower near object height, then a rigid object flipped onto its side or a high angle. Follow the live coaching; **How to scan** reopens the guide. Tap **Finish** after three passes for better coverage. The model builds on the phone in a few minutes; keep the app open and the phone plugged in. **Skip** bypasses the guide, not device requirements.
+- **Object Scan:** follow the five-step guide to choose a matte, textured object and set up even light and a contrasting surface. Tap **Start Scanning**, **Continue**, fit the box snugly, then **Start Capture**. Stay about 30–60 cm away and circle slowly for three passes: chest height, lower near object height, then a rigid object flipped onto its side or a high angle. Follow the live coaching; **How to scan** reopens the guide. Tap **Finish** after three passes for better coverage. The model builds on the phone in a few minutes; keep the app open and the phone plugged in. **Skip** bypasses the guide, not device requirements. While capturing, a compact **walk card** in the top-right corner shows the object's point cloud captured so far, an arrow that advances around it as photos are taken, the live coaching hint (for example **Keep walking round the object**), and a photo counter — it turns into a checkmark and **Ready** when the pass is complete.
 - **Space Scan (iOS 18+):** tap **Start Capture** and move slowly around the room. The app takes photos as you change position or aim; tap the camera button to take one manually. In the live feed, green marks LiDAR mesh surfaces likely visible in a saved photo. Untinted areas may need another pass or may not yet have a LiDAR mesh. Shoot overlapping views from different angles even where you see green. Tap **Finish & Build** to reconstruct on the phone and save a textured USDZ in **My Scans**, turned upright by matching the reconstruction's camera poses to ARKit's. The overlay estimates photo coverage, not reconstruction quality or the final model's scale. Needs an iPhone Pro or iPad Pro with LiDAR.
 
 ## Sensor Recording
