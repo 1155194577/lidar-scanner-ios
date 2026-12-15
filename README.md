@@ -6,7 +6,7 @@ An iPhone app that uses the camera and LiDAR sensor for 3D scanning, recording a
 | --- | --- | --- |
 | **Room Scan** | [RoomPlan](https://developer.apple.com/documentation/roomplan) | A parametric 3D model of a room: walls, doors, windows and furniture. |
 | **Object Scan** | [Object Capture](https://developer.apple.com/documentation/realitykit/objectcapturesession) + on-device `PhotogrammetrySession` | A textured, photoreal 3D model of an object you walk around. |
-| **Sensor Recording** | [ARKit](https://developer.apple.com/documentation/arkit) + [AVFoundation](https://developer.apple.com/documentation/avfoundation) + Core Location | A raw sensor bundle: video, LiDAR depth, camera pose and GPS per frame. |
+| **Sensor Recording** | [ARKit](https://developer.apple.com/documentation/arkit) + [AVFoundation](https://developer.apple.com/documentation/avfoundation) + [Core Motion](https://developer.apple.com/documentation/coremotion) + Core Location | A raw sensor bundle: full-resolution frames, LiDAR depth, camera pose, feature points and GPS per frame. |
 | **Object Distance** | ARKit + [Vision](https://developer.apple.com/documentation/vision) | A live camera view with LiDAR depth points and distance labels for people, cats and dogs. |
 
 Scans are saved as USDZ files under **My Scans**, where you can view them in 3D / AR (Quick Look), share them, print them, or delete them. They also appear in the Files app under *On My iPhone > LiDAR Scanner > Scans*.
@@ -47,13 +47,17 @@ Sketch to 3D and Photo Print can preview and share a separate colour model (GLB)
 
 ## Sensor Recording
 
-**Sensor Recording** captures everything the sensors say, one bundle per recording in **My Scans** (a zip you can open in the Files app):
+**Sensor Recording** captures everything the sensors say, one bundle per recording in **My Scans** (a zip you can open in the Files app). The bundle is format version 2 (`formatVersion` in `summary.json` and every metadata line):
 
-- **`video.mp4`** — the camera, HEVC, rotated upright for a portrait phone.
+- **`frames/000000.jpg` …** — the camera, one full-resolution JPEG per captured frame, in sensor orientation (see `imageOrientation` to rotate upright).
 - **`depth.raw`** — LiDAR scene depth per frame: an 8-byte `LSDEPTH1` magic, little-endian width and height, then float32 metres row-major with ARKit confidence bytes after each frame.
-- **`metadata.jsonl`** — one JSON object per captured frame: ARKit timestamp and wall-clock time, video presentation time and whether the encoder accepted the frame, the camera-to-world pose (column-major, world +Y up), pinhole intrinsics, EXIF orientation, tracking state, world-mapping status, exposure duration and exposure offset, the byte range of that frame's depth, and the nearest in-window GPS fix by timestamp (if available). Compare poses only within the same `poseSegment`; the segment changes after an AR interruption or a transition into or out of relocalization.
+- **`depth_smoothed.raw`** — the same layout for ARKit's temporally smoothed depth, when the device supports it. Compare it with `depth.raw` to filter LiDAR noise.
+- **`imu.jsonl`** — one device-motion sample per line from Core Motion at 60 Hz: timestamp (shared uptime clock with ARKit), rotation rate (rad/s), user acceleration and gravity (g), and attitude quaternion. These are Core Motion's fused values, not raw sensor readings. Aligns with the camera frames by timestamp.
+- **`metadata.jsonl`** — one JSON object per captured frame: `formatVersion`, ARKit timestamp, wall-clock time and seconds since start, the camera-to-world pose (column-major, world +Y up) and the same pose in OpenCV convention (`poseOpenCV`, camera x right, y down, z away), pinhole intrinsics, EXIF orientation, tracking state, world-mapping status, exposure duration and offset, the estimated exposure midpoint timestamp, the light estimate (ambient intensity and colour temperature), camera ISO and white-balance gains plus whether exposure and white balance were locked, ARKit's sparse raw feature points (world positions with ARKit's ids), plane-anchor classifications and mesh-anchor count, the byte ranges of that frame's raw and smoothed depth, whether its JPEG was written, and the nearest in-window GPS fix by timestamp (if available). Compare poses only within the same `poseSegment`; the segment changes after an AR interruption or a transition into or out of relocalization.
 - **`gps.jsonl`** — one JSON object per valid GPS fix delivered during recording: time, latitude, longitude, horizontal accuracy, altitude, speed and course. Empty if no fixes are available.
-- **`summary.json`** — captured frame count, total drops (including frames dropped in all streams when disk writes fall behind), video and depth dimensions, device model, OS and app versions, and start/end locations.
+- **`summary.json`** — `formatVersion`, captured frame count, total and capture drops, image and depth dimensions, device model, OS and app versions, and start/end locations.
+
+On iOS 16+ the app locks exposure and white balance (via `configurableCaptureDeviceForPrimaryCamera`, when the device has an ultra-wide camera) and reads ISO and white-balance gains, and Core Motion records device-motion samples alongside the session. ARKit exposes no lens-distortion data (intrinsics are pinhole), so no distortion table is in the bundle.
 
 Needs an iPhone or iPad with LiDAR, and location permission for the GPS stamps.
 

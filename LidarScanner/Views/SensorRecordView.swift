@@ -1,13 +1,15 @@
 import ARKit
 import AVFoundation
 import Combine
+import CoreMotion
 import RealityKit
 import SwiftUI
 
 /// Sensor Recording: writes everything the sensors say into one zip in My Scans —
-/// `video.mp4` (the camera, HEVC), `depth.raw` (LiDAR metres + confidence per frame),
-/// `metadata.jsonl` (timestamp, camera pose, intrinsics, exposure per frame) and
-/// `gps.jsonl` (lat/lon fixes). ARKit runs in sensor orientation, like the other modes.
+/// `frames/` (full-resolution JPEGs, one per frame), `depth.raw` (LiDAR metres + confidence per frame),
+/// optional `depth_smoothed.raw`, `metadata.jsonl` (timestamp, pose, intrinsics, exposure, light,
+/// feature points per frame) and `gps.jsonl` (lat/lon fixes). ARKit runs in sensor orientation,
+/// like the other modes.
 struct SensorRecordView: View {
     @Environment(\.dismiss) private var dismiss
     @StateObject private var capture: SensorRecordingSession
@@ -95,7 +97,7 @@ struct SensorRecordView: View {
             }
             .disabled(capture.phase == .saving)
             .accessibilityIdentifier("recordToggleButton")
-            Text("Video, LiDAR depth, camera pose, timestamps and GPS are saved for every frame.")
+            Text("Full-resolution images, LiDAR depth, camera pose, timestamps and GPS are saved for every frame.")
                 .font(.caption).foregroundStyle(.white).shadow(radius: 2)
                 .multilineTextAlignment(.center)
         }
@@ -134,19 +136,19 @@ final class SensorRecordingSession: NSObject, ObservableObject, ARSessionDelegat
     @Published private(set) var failure: String?
 
     private let locationRecorder = LocationRecorder()
+    private let motion = CMMotionManager()
+    private let motionQueue = OperationQueue()
+    private var captureDevice: AVCaptureDevice?
+    private var exposureLocked = false
     private var cancellables: Set<AnyCancellable> = []
     private weak var view: ARView?
     private var directory: URL?
     private let store: ScanStore
-    private var writer: AVAssetWriter?
-    private var input: AVAssetWriterInput?
-    private var adaptor: AVAssetWriterInputPixelBufferAdaptor?
-    private var videoSize = (width: 0, height: 0)
     private var bundleWriter: RecordingBundleWriter?
     private let ioQueue = DispatchQueue(label: "com.lidarscanner.recording-io", qos: .utility)
     private let frameSlots = DispatchSemaphore(value: 8)
     private let gpsSlots = DispatchSemaphore(value: 8)
-    private var writtenVideoFrames = 0
+    private let imuSlots = DispatchSemaphore(value: 16)
     private var droppedCaptureFrames = 0
     private var startTime: Double?
     private var startUnixTime = 0.0
@@ -154,6 +156,7 @@ final class SensorRecordingSession: NSObject, ObservableObject, ARSessionDelegat
     private var sessionInterrupted = false
     private var poseSegments = RecordingPoseSegments()
     private var observesDeviceOrientation = false
+    private var firstFrameImageSize = (width: 0, height: 0)
 
     init(store: ScanStore) {
         self.store = store
@@ -168,6 +171,14 @@ final class SensorRecordingSession: NSObject, ObservableObject, ARSessionDelegat
         let configuration = ARWorldTrackingConfiguration()
         if ARWorldTrackingConfiguration.supportsFrameSemantics(.sceneDepth) {
             configuration.frameSemantics.insert(.sceneDepth)
+        }
+        if ARWorldTrackingConfiguration.supportsFrameSemantics(.smoothedSceneDepth) {
+            configuration.frameSemantics.insert(.smoothedSceneDepth)
+        }
+        configuration.isLightEstimationEnabled = true
+        configuration.planeDetection = [.horizontal, .vertical]
+        if ARWorldTrackingConfiguration.supportsSceneReconstruction(.mesh) {
+            configuration.sceneReconstruction = .mesh
         }
         arView.session.delegateQueue = .main
         arView.session.delegate = self
@@ -185,29 +196,32 @@ final class SensorRecordingSession: NSObject, ObservableObject, ARSessionDelegat
             return
         }
         startUnixTime = Date().timeIntervalSince1970
+        startTime = nil
+        firstFrameImageSize = (0, 0)
         phase = .recording
         UIDevice.current.beginGeneratingDeviceOrientationNotifications()
         observesDeviceOrientation = true
         locationRecorder.start()
+        captureDevice = ARWorldTrackingConfiguration.configurableCaptureDeviceForPrimaryCamera
+        exposureLocked = captureDevice.map(lockCamera) ?? false
+        startMotionUpdates()
     }
 
     func stop() {
         guard phase == .recording, let directory, let bundleWriter else { return }
-        guard let writer, writer.status == .writing, writtenVideoFrames > 0 else {
-            fail(writer?.error?.localizedDescription ?? "No video frames were recorded.")
+        guard frameCount > 0 else {
+            fail("No frames were captured.")
             return
         }
         let endedUnixTime = Date().timeIntervalSince1970
         phase = .saving
         stopCapture()
-        input?.markAsFinished()
         let destination = store.newScanURL(kind: .record)
         let summary = RecordingSummary(
             startedUnixTime: startUnixTime, endedUnixTime: endedUnixTime,
             frameCount: frameCount, droppedFrames: droppedFrames, droppedCaptureFrames: droppedCaptureFrames,
-            videoCodec: "hevc", videoWidth: videoSize.width, videoHeight: videoSize.height,
-            videoOrientationDegrees: 90, depthWidth: 0, depthHeight: 0,
-            depthFormat: DepthRecordingWriter.magic + " float32 metres row-major + confidence bytes",
+            imageFormat: "jpeg", imageWidth: firstFrameImageSize.width, imageHeight: firstFrameImageSize.height,
+            depthWidth: 0, depthHeight: 0, depthFormat: DepthRecordingWriter.magic + " float32 metres row-major + confidence bytes",
             deviceModel: Self.deviceModel,
             systemVersion: UIDevice.current.systemVersion,
             appVersion: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "",
@@ -215,35 +229,27 @@ final class SensorRecordingSession: NSObject, ObservableObject, ARSessionDelegat
         let ioQueue = self.ioQueue
         self.directory = nil
         self.bundleWriter = nil
-        self.writer = nil
-        input = nil
-        adaptor = nil
-        writer.finishWriting { [weak self] in
-            ioQueue.async {
-                let result = Result {
-                    do {
-                        guard writer.status == .completed else {
-                            throw writer.error ?? RecordingFileError.missingOutput("video.mp4")
-                        }
-                        try bundleWriter.finalize(summary)
-                    } catch {
-                        bundleWriter.close()
-                        if let recovery = RecordingArchive.reconcileCapture(directory, in: destination.deletingLastPathComponent()) {
-                            throw RecordingArchive.RecoveryError(operation: "finish the recording", underlying: error,
-                                                                 recoveryDirectory: recovery)
-                        }
-                        throw error
-                    }
-                    try RecordingArchive.publish(directory: directory, to: destination, zip: RecordingZip.zip)
+        ioQueue.async {
+            let result = Result {
+                do {
+                    try bundleWriter.finalize(summary)
+                } catch {
+                    bundleWriter.close()
+                    try? FileManager.default.removeItem(at: directory.appendingPathComponent(RecordingBundleWriter.alignmentFilename))
+                    let recovery = destination.deletingLastPathComponent()
+                        .appendingPathComponent("Recovered Recording \(directory.lastPathComponent)", isDirectory: true)
+                    let keptAt = (try? FileManager.default.moveItem(at: directory, to: recovery)) == nil ? directory : recovery
+                    throw RecordingArchive.RecoveryError(operation: "finish the recording", underlying: error, recoveryDirectory: keptAt)
                 }
-                Task { @MainActor [weak self] in
-                    guard let self else { return }
-                    switch result {
-                    case .success: savedURL = destination
-                    case .failure(let error): failure = "Couldn't save the recording: \(error.localizedDescription)"
-                    }
-                    phase = .idle
+                try RecordingArchive.publish(directory: directory, to: destination, zip: RecordingZip.zip)
+            }
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                switch result {
+                case .success: savedURL = destination
+                case .failure(let error): failure = "Couldn't save the recording: \(error.localizedDescription)"
                 }
+                phase = .idle
             }
         }
     }
@@ -251,10 +257,6 @@ final class SensorRecordingSession: NSObject, ObservableObject, ARSessionDelegat
     func cancel() {
         stopCapture()
         guard phase != .saving else { return }
-        if let writer, writer.status == .writing { writer.cancelWriting() }
-        writer = nil
-        input = nil
-        adaptor = nil
         let bundleWriter = self.bundleWriter
         self.bundleWriter = nil
         if let directory {
@@ -269,6 +271,7 @@ final class SensorRecordingSession: NSObject, ObservableObject, ARSessionDelegat
 
     private func stopCapture() {
         locationRecorder.stop()
+        motion.stopDeviceMotionUpdates()
         if observesDeviceOrientation {
             UIDevice.current.endGeneratingDeviceOrientationNotifications()
             observesDeviceOrientation = false
@@ -276,6 +279,15 @@ final class SensorRecordingSession: NSObject, ObservableObject, ARSessionDelegat
         view?.session.delegate = nil
         view?.session.pause()
         view = nil
+        if let device = captureDevice, (try? device.lockForConfiguration()) != nil {
+            if device.isExposureModeSupported(.continuousAutoExposure) {
+                device.exposureMode = .continuousAutoExposure
+            }
+            if device.isWhiteBalanceModeSupported(.continuousAutoWhiteBalance) {
+                device.whiteBalanceMode = .continuousAutoWhiteBalance
+            }
+            device.unlockForConfiguration()
+        }
     }
 
     private func recordLocations(_ fixes: [SensorLocation]) {
@@ -319,7 +331,7 @@ final class SensorRecordingSession: NSObject, ObservableObject, ARSessionDelegat
     }
 
     private func handle(_ frame: ARFrame) {
-        guard phase == .recording, !sessionInterrupted, let bundleWriter else { return }
+        guard phase == .recording, !sessionInterrupted else { return }
         let tracking = frame.camera.trackingState
         let isRelocalizing: Bool
         if case .limited(.relocalizing) = tracking { isRelocalizing = true } else { isRelocalizing = false }
@@ -330,50 +342,24 @@ final class SensorRecordingSession: NSObject, ObservableObject, ARSessionDelegat
             droppedCaptureFrames += 1
             return
         }
+        if startTime == nil { startTime = frame.timestamp }
+        let elapsedSeconds = frame.timestamp - startTime!
+
         let sampledUnixTime = Date().timeIntervalSince1970
         let captureUnixTime = RecordingFrameClock.unixTime(capturedAt: frame.timestamp,
-                                                           sampledAt: ProcessInfo.processInfo.systemUptime,
-                                                           unixTime: sampledUnixTime)
-        do {
-            if writer == nil { try setUpVideoWriter(frame) }
-        } catch {
-            frameSlots.signal()
-            fail("Couldn't start the video writer: \(error.localizedDescription)")
-            return
-        }
-        guard let startTime, let writer, writer.status == .writing else {
-            frameSlots.signal()
-            fail(self.writer?.error?.localizedDescription ?? "The video writer stopped unexpectedly.")
-            return
-        }
-        let presentationTime = CMTime(seconds: frame.timestamp - startTime, preferredTimescale: 60_000)
-        let videoSeconds = presentationTime.seconds
-
-        let appended = input?.isReadyForMoreMediaData == true
-            && adaptor?.append(frame.capturedImage, withPresentationTime: presentationTime) == true
-        if appended {
-            writtenVideoFrames += 1
-        } else {
-            droppedFrames += 1
-        }
-
-        // Copy the depth out on the main actor (the pixel buffer is recycled by ARKit);
-        // the file writes happen on `ioQueue` below.
-        var depthCopy: RecordingDepth?
-        if let sceneDepth = frame.sceneDepth, let depth = Self.values(Float32.self, of: sceneDepth.depthMap) {
-            depthCopy = RecordingDepth(values: depth,
-                                       confidence: sceneDepth.confidenceMap.flatMap { Self.values(UInt8.self, of: $0) },
-                                       width: CVPixelBufferGetWidth(sceneDepth.depthMap),
-                                       height: CVPixelBufferGetHeight(sceneDepth.depthMap))
-        }
-
+                                                          sampledAt: ProcessInfo.processInfo.systemUptime,
+                                                          unixTime: sampledUnixTime)
+        let pose = frame.camera.transform.columnMajor
         let k = frame.camera.intrinsics
         let resolution = frame.camera.imageResolution
+        if firstFrameImageSize == (0, 0) { firstFrameImageSize = (Int(resolution.width), Int(resolution.height)) }
+
         let sensorFrame = SensorFrame(
             timestamp: frame.timestamp,
             unixTime: captureUnixTime,
-            videoSeconds: videoSeconds,
-            pose: frame.camera.transform.columnMajor,
+            elapsedSeconds: elapsedSeconds,
+            pose: pose,
+            poseOpenCV: RecordingPoseConverter.opencvPose(pose),
             intrinsics: CameraIntrinsics(fx: Double(k[0][0]), fy: Double(k[1][1]), cx: Double(k[2][0]), cy: Double(k[2][1]),
                                          width: Int(resolution.width), height: Int(resolution.height)),
             imageOrientation: Self.exifOrientation(device: UIDevice.current.orientation,
@@ -382,51 +368,93 @@ final class SensorRecordingSession: NSObject, ObservableObject, ARSessionDelegat
             worldMapping: Self.describe(frame.worldMappingStatus),
             exposureDurationSeconds: frame.camera.exposureDuration,
             exposureOffset: frame.camera.exposureOffset,
+            // shortcut: assumes ARFrame.timestamp is the exposure start; verify against ARKit docs if rolling-shutter correction matters.
+            exposureMidTimestamp: frame.timestamp + frame.camera.exposureDuration / 2,
+            lightAmbientIntensity: frame.lightEstimate.map { Double($0.ambientIntensity) },
+            lightAmbientColorTemperature: frame.lightEstimate.map { Double($0.ambientColorTemperature) },
+            iso: captureDevice?.iso,
+            whiteBalanceGains: captureDevice.map { let g = $0.deviceWhiteBalanceGains; return [g.redGain, g.greenGain, g.blueGain] },
+            exposureLocked: exposureLocked,
+            featurePoints: Self.featurePoints(of: frame.rawFeaturePoints),
             depthOffset: 0, depthBytes: 0, depthConfidenceBytes: 0,
-            gps: nil, videoFrameWritten: appended, poseSegment: poseSegment)
+            depthSmoothedOffset: 0, depthSmoothedBytes: 0,
+            planes: Self.planeDigests(in: frame.anchors),
+            meshAnchorCount: Self.meshAnchorCount(in: frame.anchors),
+            gps: nil,
+            imageWritten: true,
+            poseSegment: poseSegment)
 
+        // Copy the depth out on the main actor (the pixel buffer is recycled by ARKit);
+        // JPEG encoding and file writes happen on `ioQueue`.
+        var depthCopy: RecordingDepth?
+        if let sceneDepth = frame.sceneDepth, let depth = Self.values(Float32.self, of: sceneDepth.depthMap) {
+            depthCopy = RecordingDepth(values: depth,
+                                       confidence: sceneDepth.confidenceMap.flatMap { Self.values(UInt8.self, of: $0) },
+                                       width: CVPixelBufferGetWidth(sceneDepth.depthMap),
+                                       height: CVPixelBufferGetHeight(sceneDepth.depthMap))
+        }
+        var smoothedDepthCopy: RecordingDepth?
+        if let smoothed = frame.smoothedSceneDepth, let depth = Self.values(Float32.self, of: smoothed.depthMap) {
+            smoothedDepthCopy = RecordingDepth(values: depth,
+                                               confidence: smoothed.confidenceMap.flatMap { Self.values(UInt8.self, of: $0) },
+                                               width: CVPixelBufferGetWidth(smoothed.depthMap),
+                                               height: CVPixelBufferGetHeight(smoothed.depthMap))
+        }
+
+        // Capturing the buffer keeps it alive until the queue finishes encoding it.
+        let image = frame.capturedImage
+
+        // Increment before enqueueing: the queue may run immediately.
         frameCount += 1
         if frameCount - publishedFrames >= 30 {
             publishedFrames = frameCount
-            elapsed = videoSeconds
+            elapsed = elapsedSeconds
         }
 
-        // The depth range is filled in on `ioQueue`, in frame order, right before the
-        // metadata line is written, so offsets stay contiguous without blocking the UI.
-        let depth = depthCopy
+        let job = FrameJob(sensorFrame: sensorFrame, image: image, depth: depthCopy, smoothedDepth: smoothedDepthCopy)
+        let bundleWriter = self.bundleWriter
         ioQueue.async {
             defer { frameSlots.signal() }
-            bundleWriter.write(sensorFrame, depth: depth)
+            bundleWriter?.write(job)
         }
     }
 
-    private func setUpVideoWriter(_ frame: ARFrame) throws {
-        guard let directory else { throw RecordingFileError.missingOutput("video.mp4") }
-        let width = CVPixelBufferGetWidth(frame.capturedImage)
-        let height = CVPixelBufferGetHeight(frame.capturedImage)
-        videoSize = (width, height)
-        let writer = try AVAssetWriter(outputURL: directory.appendingPathComponent("video.mp4"), fileType: .mp4)
-        let settings: [String: Any] = [
-            AVVideoCodecKey: AVVideoCodecType.hevc,
-            AVVideoWidthKey: width,
-            AVVideoHeightKey: height,
-            AVVideoCompressionPropertiesKey: [AVVideoAverageBitRateKey: 12_000_000],
-        ]
-        guard writer.canApply(outputSettings: settings, forMediaType: .video) else {
-            throw RecordingFileError.missingOutput("HEVC video")
+    /// Locks exposure and white balance at their current values. Returns whether anything locked.
+    private func lockCamera(_ device: AVCaptureDevice) -> Bool {
+        guard (try? device.lockForConfiguration()) != nil else { return false }
+        defer { device.unlockForConfiguration() }
+        var locked = false
+        if device.isExposureModeSupported(.custom) {
+            device.setExposureModeCustom(duration: device.exposureDuration, iso: device.iso, completionHandler: nil)
+            locked = true
         }
-        let input = AVAssetWriterInput(mediaType: .video, outputSettings: settings)
-        input.expectsMediaDataInRealTime = true
-        input.transform = CGAffineTransform(rotationAngle: .pi / 2)
-        guard writer.canAdd(input) else { throw RecordingFileError.missingOutput("HEVC video") }
-        writer.add(input)
-        let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: nil)
-        guard writer.startWriting() else { throw writer.error ?? RecordingFileError.missingOutput("video.mp4") }
-        writer.startSession(atSourceTime: .zero)
-        self.writer = writer
-        self.input = input
-        self.adaptor = adaptor
-        startTime = frame.timestamp
+        if device.isWhiteBalanceModeSupported(.locked) {
+            device.whiteBalanceMode = .locked
+            locked = true
+        }
+        return locked
+    }
+
+    private func startMotionUpdates() {
+        guard motion.isDeviceMotionAvailable else { return }
+        let writer = bundleWriter
+        let ioQueue = self.ioQueue
+        let imuSlots = self.imuSlots
+        motion.deviceMotionUpdateInterval = 1.0 / 60.0
+        motion.startDeviceMotionUpdates(using: .xArbitraryZVertical, to: motionQueue) { data, _ in
+            guard let data else { return }
+            let q = data.attitude.quaternion
+            let sample = IMUSample(timestamp: data.timestamp,
+                                  gyro: [Float(data.rotationRate.x), Float(data.rotationRate.y), Float(data.rotationRate.z)],
+                                  accel: [Float(data.userAcceleration.x), Float(data.userAcceleration.y), Float(data.userAcceleration.z)],
+                                  gravity: [Float(data.gravity.x), Float(data.gravity.y), Float(data.gravity.z)],
+                                  quaternion: [Float(q.w), Float(q.x), Float(q.y), Float(q.z)])
+            guard imuSlots.wait(timeout: .now()) == .success else { return }
+            ioQueue.async {
+                defer { imuSlots.signal() }
+                writer?.writeIMU(sample)
+            }
+        }
     }
 
     private func fail(_ message: String) {
@@ -491,6 +519,29 @@ final class SensorRecordingSession: NSObject, ObservableObject, ARSessionDelegat
             out.append(contentsOf: UnsafeBufferPointer(start: pointer, count: width))
         }
         return out
+    }
+
+    private static func featurePoints(of cloud: ARPointCloud?) -> FeaturePoints? {
+        guard let cloud else { return nil }
+        let points = Array(cloud.points)
+        let ids = Array(cloud.identifiers)
+        guard !points.isEmpty else { return nil }
+        return FeaturePoints(ids: ids, points: points.map { [$0.x, $0.y, $0.z] })
+    }
+
+    private static func planeDigests(in anchors: [ARAnchor]) -> [PlaneAnchorDigest]? {
+        var digests: [PlaneAnchorDigest] = []
+        for anchor in anchors {
+            guard let plane = anchor as? ARPlaneAnchor else { continue }
+            digests.append(PlaneAnchorDigest(
+                classification: String(describing: plane.classification),
+                alignment: String(describing: plane.alignment)))
+        }
+        return digests.isEmpty ? nil : digests
+    }
+
+    private static func meshAnchorCount(in anchors: [ARAnchor]) -> Int {
+        anchors.reduce(0) { $0 + ($1 is ARMeshAnchor ? 1 : 0) }
     }
 
     private static let deviceModel: String = {

@@ -79,7 +79,7 @@ struct HomeView: View {
                     ModeRow(
                         systemImage: ScanKind.record.systemImage,
                         title: "Sensor Recording",
-                        subtitle: "Record video with per-frame timestamps, GPS, camera pose and LiDAR depth, saved as one bundle.",
+                        subtitle: "Record full-resolution frames with timestamps, GPS, camera pose, IMU and LiDAR depth, saved as one bundle.",
                         identifier: "sensorRecordButton", compact: compact
                     ) { activeMode = .record }
                     ModeRow(
