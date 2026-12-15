@@ -1,0 +1,129 @@
+import Foundation
+import XCTest
+@testable import LidarScanner
+
+final class CloudflareStorageServiceTests: XCTestCase {
+    override func setUp() {
+        super.setUp()
+        CloudflareStorageService.protocolClasses = [StubProtocol.self]
+    }
+
+    override func tearDown() {
+        CloudflareStorageService.protocolClasses = []
+        StubProtocol.handler = nil
+        super.tearDown()
+    }
+
+    func testObjectKeyUsesKindPrefixExtensionAndShortID() {
+        let id = UUID(uuidString: "01234567-89AB-CDEF-0123-456789ABCDEF")!
+        let file = URL(fileURLWithPath: "/tmp/scan.GLB")
+        let prefixes: [ScanKind: String] = [
+            .room: "room", .object: "object", .space: "space", .record: "record",
+            .photo: "photo", .face: "face", .sketch: "sketch",
+        ]
+        for (kind, prefix) in prefixes {
+            XCTAssertEqual(CloudflareStorageService.objectKey(for: file, kind: kind, id: id), "\(prefix)/scan-01234567.glb")
+        }
+    }
+
+    func testObjectKeySanitizesBasenameAndKeepsAllowedCharacters() {
+        let id = UUID(uuidString: "01234567-89AB-CDEF-0123-456789ABCDEF")!
+        let file = URL(fileURLWithPath: "/tmp/My capture #1 (v2)_final+.zip")
+        XCTAssertEqual(CloudflareStorageService.objectKey(for: file, kind: .record, id: id),
+                       "record/My capture -1 (v2)_final--01234567.zip")
+    }
+
+    func testRequiresHTTPSAndAnUploadToken() throws {
+        XCTAssertThrowsError(try CloudflareStorageService(baseURL: "http://example.com", token: "example")) {
+            guard case CloudflareStorageService.StorageError.invalidServer = $0 else { return XCTFail("Unexpected error: \($0)") }
+        }
+        XCTAssertThrowsError(try CloudflareStorageService(baseURL: "https://example.com?path=1", token: "example")) {
+            guard case CloudflareStorageService.StorageError.invalidServer = $0 else { return XCTFail("Unexpected error: \($0)") }
+        }
+        XCTAssertThrowsError(try CloudflareStorageService(baseURL: "https://example.com", token: " ")) {
+            guard case CloudflareStorageService.StorageError.missingToken = $0 else { return XCTFail("Unexpected error: \($0)") }
+        }
+    }
+
+    func testUploadTokenAccountsUseHTTPSOriginOnly() throws {
+        let original = try XCTUnwrap(CloudflareStorageService.tokenAccount(for: "https://example.com"))
+        XCTAssertEqual(original, CloudflareStorageService.tokenAccount(for: " HTTPS://EXAMPLE.COM:443/path "))
+        XCTAssertNotEqual(original, CloudflareStorageService.tokenAccount(for: "https://other.example.com"))
+        XCTAssertNotEqual(original, CloudflareStorageService.tokenAccount(for: "https://example.com:8443"))
+        XCTAssertNil(CloudflareStorageService.tokenAccount(for: "http://example.com"))
+        XCTAssertNil(CloudflareStorageService.tokenAccount(for: "https://example.com@other.example.com"))
+    }
+
+    func testUploadSignsPUTStreamsFileThenSignsGET() async throws {
+        try await withFile { file in
+            let recorder = Recorder()
+            StubProtocol.handler = { request in
+                recorder.record(request)
+                guard request.url?.path == "/sign" else { return (200, "application/octet-stream", Data()) }
+                let sign = recorder.requests.filter { $0.url?.path == "/sign" }.count
+                let path = sign == 1 ? "upload" : "download"
+                return (200, "application/json", Data("{\"url\":\"https://bucket.test/\(path)\",\"key\":\"k\",\"method\":\"PUT\",\"expiresAt\":0}".utf8))
+            }
+
+            let service = try CloudflareStorageService(baseURL: "https://storage.test", token: "secret")
+            let url = try await service.upload(file, kind: .record)
+
+            XCTAssertEqual(url.absoluteString, "https://bucket.test/download")
+            let requests = recorder.requests
+            XCTAssertEqual(requests.map { $0.url?.path }, ["/sign", "/upload", "/sign"])
+            XCTAssertEqual(requests[1].httpMethod, "PUT")
+            XCTAssertEqual(requests[1].value(forHTTPHeaderField: "Content-Type"), "application/zip")
+            XCTAssertEqual(requests[0].value(forHTTPHeaderField: "Authorization"), "Bearer secret")
+            XCTAssertEqual(requests[2].value(forHTTPHeaderField: "Authorization"), "Bearer secret")
+        }
+    }
+
+    func testUploadThrowsUnauthorizedWhenSigningIsRejected() async throws {
+        try await withFile { file in
+            StubProtocol.handler = { _ in (401, "text/plain", Data()) }
+            let service = try CloudflareStorageService(baseURL: "https://storage.test", token: "secret")
+            do {
+                _ = try await service.upload(file, kind: .room)
+                XCTFail("Expected unauthorized")
+            } catch CloudflareStorageService.StorageError.unauthorized {
+            }
+        }
+    }
+
+    private func withFile(_ body: (URL) async throws -> Void) async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let file = directory.appendingPathComponent("recording.zip")
+        try Data("PK payload".utf8).write(to: file)
+        try await body(file)
+    }
+}
+
+private final class Recorder: @unchecked Sendable {
+    private let lock = NSLock()
+    private var recorded: [URLRequest] = []
+    var requests: [URLRequest] { lock.withLock { recorded } }
+    func record(_ request: URLRequest) { lock.withLock { recorded.append(request) } }
+}
+
+private final class StubProtocol: URLProtocol {
+    nonisolated(unsafe) static var handler: ((URLRequest) -> (Int, String, Data))?
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        guard let handler = Self.handler else {
+            client?.urlProtocol(self, didFailWithError: URLError(.cannotConnectToHost))
+            return
+        }
+        let (status, contentType, data) = handler(request)
+        let response = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": contentType])!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: data)
+        client?.urlProtocolDidFinishLoading(self)
+    }
+
+    override func stopLoading() {}
+}

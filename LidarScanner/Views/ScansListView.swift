@@ -17,9 +17,12 @@ struct ScansListView: View {
 
     @EnvironmentObject private var store: ScanStore
     @EnvironmentObject private var printJobs: PrintJobManager
+    @AppStorage(CloudflareStorageService.baseURLKey) private var storageBaseURL = CloudflareStorageService.defaultBaseURL
     @State private var selectedScan: ScanFile?
     @State private var error: (title: String, message: String)?
     @State private var pendingExport: ExportRequest?
+    @State private var pendingUpload: ScanFile?
+    @State private var uploadedURL: UploadResult?
     @State private var stlFile: STLFile?
     @State private var pointCloudFile: PointCloudFile?
 
@@ -50,7 +53,7 @@ struct ScansListView: View {
                 }
             }
         }
-        .disabled(pendingExport != nil)
+        .disabled(pendingExport != nil || pendingUpload != nil)
         .navigationTitle("My Scans")
         .onAppear(perform: store.reload)
         .navigationDestination(item: $selectedScan) { scan in
@@ -62,6 +65,11 @@ struct ScansListView: View {
                     .padding()
                     .frame(maxWidth: .infinity)
                     .background(.regularMaterial)
+            } else if let pendingUpload {
+                ProgressView("Uploading \(pendingUpload.name)…")
+                    .padding()
+                    .frame(maxWidth: .infinity)
+                    .background(.regularMaterial)
             }
         }
         .task(id: pendingExport) {
@@ -69,11 +77,19 @@ struct ScansListView: View {
                 await export(request)
             }
         }
+        .task(id: pendingUpload) {
+            if let scan = pendingUpload {
+                await upload(scan)
+            }
+        }
         .sheet(item: $stlFile) { file in
             STLDocumentPicker(file: file) { stlFile = nil }
         }
         .sheet(item: $pointCloudFile) { file in
             ActivityView(items: [file.url]) { pointCloudFile = nil }
+        }
+        .sheet(item: $uploadedURL) { result in
+            UploadedLinkSheet(url: result.url) { uploadedURL = nil }
         }
         .alert(error?.title ?? "", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
             Button("OK", role: .cancel) {}
@@ -112,6 +128,16 @@ struct ScansListView: View {
                 .buttonStyle(.borderless)
                 .accessibilityLabel("Share recording ZIP")
                 .accessibilityIdentifier("share-\(scan.name)")
+
+                Menu {
+                    uploadButton(for: scan)
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                        .foregroundStyle(Color.accentColor)
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel("More options for \(scan.name)")
+                .accessibilityIdentifier("more-\(scan.name)")
             } else if !scan.kind.isStandalonePrint {
                 Button {
                     startPrint(scan)
@@ -139,6 +165,7 @@ struct ScansListView: View {
                     } label: {
                         Label("Export Point Cloud", systemImage: "point.3.connected.trianglepath.dotted")
                     }
+                    uploadButton(for: scan)
                     Divider()
                     Button(role: .destructive) {
                         delete([scan])
@@ -157,6 +184,7 @@ struct ScansListView: View {
                     ShareLink(item: scan.url) {
                         Label("Share STL", systemImage: "square.and.arrow.up")
                     }
+                    uploadButton(for: scan)
                     Divider()
                     Button(role: .destructive) {
                         delete([scan])
@@ -201,6 +229,29 @@ struct ScansListView: View {
         }
     }
 
+    private func upload(_ scan: ScanFile) async {
+        defer { pendingUpload = nil }
+        do {
+            let token = CloudflareStorageService.tokenAccount(for: storageBaseURL).flatMap(KeychainStore.read)
+            let service = try CloudflareStorageService(baseURL: storageBaseURL, token: token)
+            let url = try await service.upload(scan.url, kind: scan.kind)
+            try Task.checkCancellation()
+            uploadedURL = UploadResult(url: url)
+        } catch {
+            if !Task.isCancelled {
+                self.error = ("Couldn't upload \(scan.name)", error.localizedDescription)
+            }
+        }
+    }
+
+    private func uploadButton(for scan: ScanFile) -> some View {
+        Button {
+            pendingUpload = scan
+        } label: {
+            Label("Upload to Cloudflare", systemImage: "icloud.and.arrow.up")
+        }
+    }
+
     private func startPrint(_ scan: ScanFile) {
         printJobs.start(input: .mesh(scan.url), name: scan.name, kind: "scan", allowsOptimisation: scan.kind == .object)
     }
@@ -224,8 +275,11 @@ private struct ScanDetailView: View {
     let scan: ScanFile
     @EnvironmentObject private var store: ScanStore
     @Environment(\.dismiss) private var dismiss
+    @AppStorage(CloudflareStorageService.baseURLKey) private var storageBaseURL = CloudflareStorageService.defaultBaseURL
     @State private var previewURL: URL?
     @State private var pendingPlanExport: RoomPlanExportFormat?
+    @State private var pendingUpload = false
+    @State private var uploadedURL: UploadResult?
     @State private var shareURL: URL?
     @State private var showingPlanShare = false
     @State private var confirmingDelete = false
@@ -292,13 +346,26 @@ private struct ScanDetailView: View {
                     }
                 }
             }
+            Section("Cloudflare") {
+                Button {
+                    pendingUpload = true
+                } label: {
+                    Label("Upload to Cloudflare", systemImage: "icloud.and.arrow.up")
+                }
+                .accessibilityIdentifier("uploadToCloudflareButton")
+            }
         }
-        .disabled(pendingPlanExport != nil)
+        .disabled(pendingPlanExport != nil || pendingUpload)
         .navigationTitle(scan.name)
         .navigationBarTitleDisplayMode(.inline)
         .overlay {
             if pendingPlanExport != nil {
                 ProgressView("Preparing\u{2026}")
+                    .padding()
+                    .background(.regularMaterial)
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
+            } else if pendingUpload {
+                ProgressView("Uploading\u{2026}")
                     .padding()
                     .background(.regularMaterial)
                     .clipShape(RoundedRectangle(cornerRadius: 12))
@@ -321,12 +388,30 @@ private struct ScanDetailView: View {
                 }
             }
         }
+        .task(id: pendingUpload) {
+            guard pendingUpload else { return }
+            defer { pendingUpload = false }
+            do {
+                let token = CloudflareStorageService.tokenAccount(for: storageBaseURL).flatMap(KeychainStore.read)
+                let service = try CloudflareStorageService(baseURL: storageBaseURL, token: token)
+                let url = try await service.upload(scan.url, kind: scan.kind)
+                try Task.checkCancellation()
+                uploadedURL = UploadResult(url: url)
+            } catch {
+                if !Task.isCancelled {
+                    self.error = ("Couldn't upload", error.localizedDescription)
+                }
+            }
+        }
         .sheet(isPresented: $showingPlanShare, onDismiss: removePlanExport) {
             if let url = shareURL {
                 ActivityView(items: [url]) {
                     showingPlanShare = false
                 }
             }
+        }
+        .sheet(item: $uploadedURL) { result in
+            UploadedLinkSheet(url: result.url) { uploadedURL = nil }
         }
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
@@ -335,7 +420,7 @@ private struct ScanDetailView: View {
                 } label: {
                     Label("Delete", systemImage: "trash")
                 }
-                .disabled(pendingPlanExport != nil)
+                .disabled(pendingPlanExport != nil || pendingUpload)
                 .accessibilityIdentifier("deleteScanButton")
             }
         }
@@ -368,6 +453,46 @@ private struct ScanDetailView: View {
             try? FileManager.default.removeItem(at: shareURL.deletingLastPathComponent())
         }
         shareURL = nil
+    }
+}
+
+private struct UploadResult: Identifiable {
+    let url: URL
+    var id: URL { url }
+}
+
+private struct UploadedLinkSheet: View {
+    let url: URL
+    let onDismiss: () -> Void
+
+    var body: some View {
+        NavigationStack {
+            VStack(alignment: .leading, spacing: 16) {
+                Label("Uploaded to Cloudflare", systemImage: "checkmark.icloud")
+                Text(url.absoluteString)
+                    .font(.footnote)
+                    .textSelection(.enabled)
+                Button {
+                    UIPasteboard.general.url = url
+                } label: {
+                    Label("Copy Link", systemImage: "doc.on.doc")
+                }
+                ShareLink(item: url) {
+                    Label("Share Link", systemImage: "square.and.arrow.up")
+                }
+                Spacer(minLength: 0)
+            }
+            .padding()
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .navigationTitle("Download Link")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done", action: onDismiss)
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
     }
 }
 
