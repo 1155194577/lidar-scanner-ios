@@ -78,7 +78,13 @@ On iOS 16+ the app locks exposure and white balance (via `configurableCaptureDev
 
 Needs an iPhone or iPad with LiDAR, and location permission for the GPS stamps.
 
+**Export for Training** on a recording (in My Scans or on its detail screen) writes a dataset for 3D Gaussian splatting and NeRF training: upright `images/`, `transforms.json` in the nerfstudio/Instant-NGP format (PINHOLE intrinsics and row-major camera-to-world matrices in the Blender/OpenGL convention, world +Z up), `sparse_points.ply` from ARKit's feature points when there are any, and a `README.txt` with the exact commands. Only the largest `poseSegment` is kept, because poses are not comparable across segments. The same folder loads in nerfstudio (`ns-train splatfacto`), Brush and LichtFeld Studio. The `ColmapExport` type in the app source converts it to a COLMAP text model (`cameras.txt`, `images.txt`, `points3D.txt`) for LichtFeld Studio's COLMAP import.
+
 When the gap check finds a part that wasn't captured, you can either rescan it or keep the model as is. **Export STL (Filled)** on the gap screen, or **Export as STL (Fill Holes)** in the share menu of a room or object scan, patches closed boundary loops on-device and offers the STL for saving. Filling is a geometric interpolation, not a reconstruction: it doesn't recover missing detail or guarantee a watertight result for every mesh. The original USDZ is never modified.
+
+## ScanMemory (SubQ)
+
+[`subq/`](subq/README.md) turns one Sensor Recording bundle into a long-context question. `scan_memory.py` computes deterministic ground truth from `metadata.jsonl` (frames, duration, tracking states, when each plane class first appears, trajectory, bounding box, ISO/exposure, most feature points) and, with `--call`, sends the whole stripped metadata to SubQ Savant in one request; `scan_memory_slim.py` sends one compact line per frame instead. GPS and absolute timestamps are stripped before anything is sent, the key comes from `SUBQ_API_KEY`, and no scan data is in the repo.
 
 ## Offline Photo Print
 

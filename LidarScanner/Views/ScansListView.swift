@@ -357,6 +357,7 @@ private struct ScanDetailView: View {
     @State private var trainingData: TrainingDatasetFile?
     @State private var pendingHouseCaptureExport = false
     @State private var houseCaptureSession: HouseCaptureSessionFile?
+    @State private var showingMarketingVideo = false
     @State private var confirmingDelete = false
     @State private var error: (title: String, message: String)?
 
@@ -405,6 +406,16 @@ private struct ScanDetailView: View {
                         Label("Export as Image", systemImage: "photo")
                     }
                     .accessibilityIdentifier("exportImageButton")
+                }
+            }
+            if scan.kind != .record {
+                Section("Marketing") {
+                    Button {
+                        showingMarketingVideo = true
+                    } label: {
+                        Label("Marketing Video", systemImage: "film")
+                    }
+                    .accessibilityIdentifier("marketingVideoButton")
                 }
             }
             if let stl = scan.printedSTLURL {
@@ -535,6 +546,9 @@ private struct ScanDetailView: View {
         }
         .sheet(item: $houseCaptureSession) { file in
             ActivityView(items: [file.url]) { houseCaptureSession = nil }
+        }
+        .sheet(isPresented: $showingMarketingVideo) {
+            MarketingVideoView(scan: scan)
         }
         .sheet(item: $uploadedURL) { result in
             UploadedLinkSheet(url: result.url) { uploadedURL = nil }
