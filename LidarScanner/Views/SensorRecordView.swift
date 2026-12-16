@@ -169,6 +169,7 @@ final class SensorRecordingSession: NSObject, ObservableObject, ARSessionDelegat
     private var droppedCaptureFrames = 0
     private var startTime: Double?
     private var startUnixTime = 0.0
+    private var worldMappingStatus: ARFrame.WorldMappingStatus = .notAvailable
     private var publishedFrames = -30
     private var sessionInterrupted = false
     private var poseSegments = RecordingPoseSegments()
@@ -234,6 +235,7 @@ final class SensorRecordingSession: NSObject, ObservableObject, ARSessionDelegat
         let endedUnixTime = Date().timeIntervalSince1970
         saveProgress = 0
         phase = .saving
+        let worldMap = beginWorldMapSave()
         stopCapture()
         let destination = store.newScanURL(kind: .record)
         let summary = RecordingSummary(
@@ -249,6 +251,13 @@ final class SensorRecordingSession: NSObject, ObservableObject, ARSessionDelegat
         self.directory = nil
         self.bundleWriter = nil
         ioQueue.async {
+            if let worldMap {
+                // Never hold the save open on the map: ARKit may not answer, and the exporter
+                // reports worldmap.arworldmap as unavailable when it is missing.
+                if worldMap.0.wait(timeout: .now() + 3) == .success, let data = worldMap.1.data {
+                    try? data.write(to: directory.appendingPathComponent("worldmap.arworldmap"), options: .atomic)
+                }
+            }
             let result = Result {
                 do {
                     try bundleWriter.finalize(summary)
@@ -275,6 +284,23 @@ final class SensorRecordingSession: NSObject, ObservableObject, ARSessionDelegat
                 phase = .idle
             }
         }
+    }
+
+    /// Asks ARKit for the current world map once the session has mapped enough space.
+    /// The map holds the user's surrounding features; it stays inside the local recording
+    /// bundle. Returns a waiter that the ZIP step blocks on with a short timeout.
+    private func beginWorldMapSave() -> (DispatchSemaphore, WorldMapBox)? {
+        guard worldMappingStatus == .mapped || worldMappingStatus == .extending,
+              let session = view?.session else { return nil }
+        let semaphore = DispatchSemaphore(value: 0)
+        let box = WorldMapBox()
+        session.getCurrentWorldMap { map, error in
+            defer { semaphore.signal() }
+            guard error == nil, let map,
+                  let data = try? NSKeyedArchiver.archivedData(withRootObject: map, requiringSecureCoding: true) else { return }
+            box.data = data
+        }
+        return (semaphore, box)
     }
 
     private func progress(_ value: Double) {
@@ -363,6 +389,7 @@ final class SensorRecordingSession: NSObject, ObservableObject, ARSessionDelegat
 
     private func handle(_ frame: ARFrame) {
         guard phase == .recording, !sessionInterrupted else { return }
+        worldMappingStatus = frame.worldMappingStatus
         let tracking = frame.camera.trackingState
         let isRelocalizing: Bool
         if case .limited(.relocalizing) = tracking { isRelocalizing = true } else { isRelocalizing = false }
@@ -608,6 +635,12 @@ final class SensorRecordingSession: NSObject, ObservableObject, ARSessionDelegat
             String(cString: raw.baseAddress!.assumingMemoryBound(to: CChar.self))
         }
     }()
+}
+
+/// Carries the archived world map from the ARKit callback to the recording I/O queue;
+/// the semaphore in `beginWorldMapSave` orders the two accesses.
+private final class WorldMapBox: @unchecked Sendable {
+    var data: Data?
 }
 
 private extension simd_float4x4 {

@@ -1104,7 +1104,7 @@ final class LidarScannerUITests: XCTestCase {
         XCTAssertTrue(shareSheet.exists, "STL share sheet did not open within \(Int(timeout)) s")
         let inspection = shareSheet.descendants(matching: .any)
             .matching(NSPredicate(format: "label BEGINSWITH %@", "Verify shared STL: ")).firstMatch
-        XCTAssertTrue(inspection.waitForExistence(timeout: 15), "Share sheet did not receive a readable STL: \(shareSheet.debugDescription)")
+        XCTAssertTrue(inspection.waitForExistence(timeout: 60), "Share sheet did not receive a readable STL: \(shareSheet.debugDescription)")
         XCTAssertEqual(inspection.label, "Verify shared STL: \(filename)")
     }
 

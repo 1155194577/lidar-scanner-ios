@@ -10,6 +10,9 @@
 		F10000000000000000000001 /* ScanShareService.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000002 /* ScanShareService.swift */; };
 		F1000000000000000000000B /* BarometerRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000000000000000000000C /* BarometerRecorder.swift */; };
 		F1000000000000000000000D /* HeadingRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000000000000000000000E /* HeadingRecorder.swift */; };
+		F10000000000000000000024 /* HouseCaptureMeshWriter.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000025 /* HouseCaptureMeshWriter.swift */; };
+		F10000000000000000000022 /* HouseCaptureExport.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000023 /* HouseCaptureExport.swift */; };
+		F10000000000000000000020 /* HouseCaptureTypes.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000021 /* HouseCaptureTypes.swift */; };
 		F10000000000000000000036 /* MarketingVideoView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000037 /* MarketingVideoView.swift */; };
 		F10000000000000000000034 /* VideoRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000035 /* VideoRenderer.swift */; };
 		F10000000000000000000032 /* TextOverlay.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000033 /* TextOverlay.swift */; };
@@ -20,6 +23,10 @@
 		F10000000000000000000010 /* TrainingPose.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000011 /* TrainingPose.swift */; };
 		F10000000000000000000003 /* OnlineShareButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000004 /* OnlineShareButton.swift */; };
 		F10000000000000000000005 /* ScanShareServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000006 /* ScanShareServiceTests.swift */; };
+		F1000000000000000000002C /* HouseCaptureRoomTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000000000000000000002D /* HouseCaptureRoomTests.swift */; };
+		F1000000000000000000002A /* HouseCaptureMeshWriterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000000000000000000002B /* HouseCaptureMeshWriterTests.swift */; };
+		F10000000000000000000028 /* HouseCaptureExportTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000029 /* HouseCaptureExportTests.swift */; };
+		F10000000000000000000026 /* HouseCaptureTypesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000027 /* HouseCaptureTypesTests.swift */; };
 		F1000000000000000000003C /* VideoRendererTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000000000000000000003D /* VideoRendererTests.swift */; };
 		F1000000000000000000003A /* TextOverlayTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000000000000000000003B /* TextOverlayTests.swift */; };
 		F10000000000000000000038 /* CameraTemplateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000039 /* CameraTemplateTests.swift */; };
@@ -131,6 +138,9 @@
 		F10000000000000000000002 /* ScanShareService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScanShareService.swift; sourceTree = "<group>"; };
 		F1000000000000000000000C /* BarometerRecorder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BarometerRecorder.swift; sourceTree = "<group>"; };
 		F1000000000000000000000E /* HeadingRecorder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HeadingRecorder.swift; sourceTree = "<group>"; };
+		F10000000000000000000025 /* HouseCaptureMeshWriter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HouseCaptureMeshWriter.swift; sourceTree = "<group>"; };
+		F10000000000000000000023 /* HouseCaptureExport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HouseCaptureExport.swift; sourceTree = "<group>"; };
+		F10000000000000000000021 /* HouseCaptureTypes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HouseCaptureTypes.swift; sourceTree = "<group>"; };
 		F10000000000000000000037 /* MarketingVideoView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketingVideoView.swift; sourceTree = "<group>"; };
 		F10000000000000000000035 /* VideoRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketingVideo/VideoRenderer.swift; sourceTree = "<group>"; };
 		F10000000000000000000033 /* TextOverlay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketingVideo/TextOverlay.swift; sourceTree = "<group>"; };
@@ -141,6 +151,10 @@
 		F10000000000000000000011 /* TrainingPose.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrainingPose.swift; sourceTree = "<group>"; };
 		F10000000000000000000004 /* OnlineShareButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnlineShareButton.swift; sourceTree = "<group>"; };
 		F10000000000000000000006 /* ScanShareServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScanShareServiceTests.swift; sourceTree = "<group>"; };
+		F1000000000000000000002D /* HouseCaptureRoomTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HouseCaptureRoomTests.swift; sourceTree = "<group>"; };
+		F1000000000000000000002B /* HouseCaptureMeshWriterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HouseCaptureMeshWriterTests.swift; sourceTree = "<group>"; };
+		F10000000000000000000029 /* HouseCaptureExportTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HouseCaptureExportTests.swift; sourceTree = "<group>"; };
+		F10000000000000000000027 /* HouseCaptureTypesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HouseCaptureTypesTests.swift; sourceTree = "<group>"; };
 		F1000000000000000000003D /* VideoRendererTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoRendererTests.swift; sourceTree = "<group>"; };
 		F1000000000000000000003B /* TextOverlayTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextOverlayTests.swift; sourceTree = "<group>"; };
 		F10000000000000000000039 /* CameraTemplateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraTemplateTests.swift; sourceTree = "<group>"; };
@@ -260,6 +274,10 @@
 				B8D6A3F1C9E4057D2A6B8F3C /* SketchImageProcessorTests.swift */,
 				DAF2A85F7D7E839B808E7602 /* STLExporterTests.swift */,
 				F10000000000000000000006 /* ScanShareServiceTests.swift */,
+				F1000000000000000000002D /* HouseCaptureRoomTests.swift */,
+				F1000000000000000000002B /* HouseCaptureMeshWriterTests.swift */,
+				F10000000000000000000029 /* HouseCaptureExportTests.swift */,
+				F10000000000000000000027 /* HouseCaptureTypesTests.swift */,
 				F1000000000000000000003D /* VideoRendererTests.swift */,
 				F1000000000000000000003B /* TextOverlayTests.swift */,
 				F10000000000000000000039 /* CameraTemplateTests.swift */,
@@ -324,6 +342,9 @@
 				F10000000000000000000002 /* ScanShareService.swift */,
 				F1000000000000000000000C /* BarometerRecorder.swift */,
 				F1000000000000000000000E /* HeadingRecorder.swift */,
+				F10000000000000000000025 /* HouseCaptureMeshWriter.swift */,
+				F10000000000000000000023 /* HouseCaptureExport.swift */,
+				F10000000000000000000021 /* HouseCaptureTypes.swift */,
 				F10000000000000000000035 /* VideoRenderer.swift */,
 				F10000000000000000000033 /* TextOverlay.swift */,
 				F10000000000000000000031 /* CameraTemplate.swift */,
@@ -588,6 +609,9 @@
 				F10000000000000000000001 /* ScanShareService.swift in Sources */,
 				F1000000000000000000000B /* BarometerRecorder.swift in Sources */,
 				F1000000000000000000000D /* HeadingRecorder.swift in Sources */,
+				F10000000000000000000024 /* HouseCaptureMeshWriter.swift in Sources */,
+				F10000000000000000000022 /* HouseCaptureExport.swift in Sources */,
+				F10000000000000000000020 /* HouseCaptureTypes.swift in Sources */,
 				F10000000000000000000036 /* MarketingVideoView.swift in Sources */,
 				F10000000000000000000034 /* VideoRenderer.swift in Sources */,
 				F10000000000000000000032 /* TextOverlay.swift in Sources */,
@@ -639,6 +663,10 @@
 				F358299C9768C7B853CFBC26 /* PrintServiceTests.swift in Sources */,
 				7DE70F0DC44AE8C71A244F94 /* STLExporterTests.swift in Sources */,
 				F10000000000000000000005 /* ScanShareServiceTests.swift in Sources */,
+				F1000000000000000000002C /* HouseCaptureRoomTests.swift in Sources */,
+				F1000000000000000000002A /* HouseCaptureMeshWriterTests.swift in Sources */,
+				F10000000000000000000028 /* HouseCaptureExportTests.swift in Sources */,
+				F10000000000000000000026 /* HouseCaptureTypesTests.swift in Sources */,
 				F1000000000000000000003C /* VideoRendererTests.swift in Sources */,
 				F1000000000000000000003A /* TextOverlayTests.swift in Sources */,
 				F10000000000000000000038 /* CameraTemplateTests.swift in Sources */,
