@@ -6,6 +6,8 @@ struct RoomScanView: View {
     @Environment(\.dismiss) private var dismiss
     @StateObject private var controller = RoomScanController()
     @State private var savedURL: URL?
+    @State private var bundleURL: URL?
+    @State private var bundleError: String?
 
     var body: some View {
         ZStack {
@@ -66,6 +68,7 @@ struct RoomScanView: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
+                bundleControls
             }
         case .saved(let url):
             VStack {
@@ -75,17 +78,18 @@ struct RoomScanView: View {
                 HStack {
                     Button("View in 3D") { savedURL = url }
                         .buttonStyle(.bordered)
-                    Button("New Scan") { controller.start() }
+                    Button("New Scan") { newScan() }
                         .buttonStyle(.bordered)
                     Button("Close") { dismiss() }
                         .buttonStyle(.borderedProminent)
                 }
+                bundleControls
             }
             .controlSize(.large)
         case .failed(let message):
             VStack(spacing: 12) {
                 Text(message).font(.footnote).multilineTextAlignment(.center)
-                Button("Try Again") { controller.start() }
+                Button("Try Again") { newScan() }
                     .buttonStyle(.borderedProminent)
             }
             .padding()
@@ -95,10 +99,58 @@ struct RoomScanView: View {
         }
     }
 
+    /// A second, opt-in save: the semantic RoomPlan bundle in Scans/HouseCapture/, next to the
+    /// regular USDZ scan, which keeps working exactly as before.
+    @ViewBuilder
+    private var bundleControls: some View {
+        Button {
+            saveHouseCaptureBundle()
+        } label: {
+            Label("Save House-Capture Bundle", systemImage: "square.stack.3d.up")
+                .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.bordered)
+        .controlSize(.large)
+        if let bundleError {
+            Text(bundleError)
+                .font(.footnote)
+                .multilineTextAlignment(.center)
+                .padding(10)
+                .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 12))
+        } else if let bundleURL {
+            Text("House-capture bundle saved to \(displayPath(bundleURL)).")
+                .font(.footnote)
+                .multilineTextAlignment(.center)
+                .padding(10)
+                .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 12))
+        }
+    }
+
     private func save() {
         let url = store.newScanURL(kind: .room)
         controller.export(to: url)
         store.reload()
+    }
+
+    private func newScan() {
+        bundleURL = nil
+        bundleError = nil
+        controller.start()
+    }
+
+    private func saveHouseCaptureBundle() {
+        do {
+            bundleURL = try controller.saveHouseCaptureBundle(in: store.directory)
+            bundleError = nil
+        } catch {
+            bundleURL = nil
+            bundleError = "Couldn't save the house-capture bundle: \(error.localizedDescription)"
+        }
+    }
+
+    /// "Scans/HouseCapture/…" rather than the whole Documents path.
+    private func displayPath(_ url: URL) -> String {
+        url.path.replacingOccurrences(of: store.directory.deletingLastPathComponent().path + "/", with: "")
     }
 }
 
@@ -121,6 +173,7 @@ final class RoomScanController: NSObject, ObservableObject, @preconcurrency Room
     @Published private(set) var saveError: String?
     let captureView: RoomCaptureView
     private var capturedRoom: CapturedRoom?
+    private var capturedRoomData: CapturedRoomData?
 
     override init() {
         captureView = RoomCaptureView(frame: .zero)
@@ -136,6 +189,7 @@ final class RoomScanController: NSObject, ObservableObject, @preconcurrency Room
 
     func start() {
         capturedRoom = nil
+        capturedRoomData = nil
         saveError = nil
         captureView.captureSession.run(configuration: RoomCaptureSession.Configuration())
         phase = .scanning
@@ -163,8 +217,50 @@ final class RoomScanController: NSObject, ObservableObject, @preconcurrency Room
         }
     }
 
+    /// Writes the semantic RoomPlan bundle under `<scans>/HouseCapture/<name>/`:
+    /// `rooms/room-0.json` (the CapturedRoom), `structure.json` (the same bytes; a structure
+    /// with one room is that room), `rooms/room-0-data.json` (the raw CapturedRoomData) and
+    /// `rooms/room-0.usdz` (the parametric export). The regular My Scans USDZ is untouched.
+    func saveHouseCaptureBundle(in scans: URL) throws -> URL {
+        guard let capturedRoom else { throw HouseCaptureBundleError.noRoom }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd HH.mm.ss"
+        let name = "Room \(formatter.string(from: Date()))"
+        let root = scans.appendingPathComponent("HouseCapture", isDirectory: true)
+        var bundle = root.appendingPathComponent(name, isDirectory: true)
+        var suffix = 2
+        while FileManager.default.fileExists(atPath: bundle.path) {
+            bundle = root.appendingPathComponent("\(name) (\(suffix))", isDirectory: true)
+            suffix += 1
+        }
+        let rooms = bundle.appendingPathComponent("rooms", isDirectory: true)
+        try FileManager.default.createDirectory(at: rooms, withIntermediateDirectories: true)
+        do {
+            let encoder = JSONEncoder()
+            let roomJSON = try encoder.encode(capturedRoom)
+            try roomJSON.write(to: bundle.appendingPathComponent(HouseCaptureBundleFiles.roomFilename(0)), options: .atomic)
+            if let structure = HouseCaptureBundleFiles.structureJSON(rooms: [roomJSON]) {
+                try structure.write(to: bundle.appendingPathComponent(HouseCaptureBundleFiles.structureFilename), options: .atomic)
+            }
+            if let capturedRoomData {
+                try encoder.encode(capturedRoomData).write(to: rooms.appendingPathComponent("room-0-data.json"), options: .atomic)
+            }
+            try capturedRoom.export(to: rooms.appendingPathComponent("room-0.usdz"), exportOptions: .parametric)
+            return bundle
+        } catch {
+            // Don't leave a half-written bundle the exporter would read as valid.
+            try? FileManager.default.removeItem(at: bundle)
+            throw error
+        }
+    }
+
     nonisolated func captureView(shouldPresent roomDataForProcessing: CapturedRoomData, error: Error?) -> Bool {
-        true
+        // Keep the raw RoomPlan data; it is written into the house-capture bundle on demand.
+        if error == nil {
+            Task { @MainActor in self.capturedRoomData = roomDataForProcessing }
+        }
+        return true
     }
 
     nonisolated func captureView(didPresent processedResult: CapturedRoom, error: Error?) {
@@ -178,4 +274,20 @@ final class RoomScanController: NSObject, ObservableObject, @preconcurrency Room
             }
         }
     }
+}
+
+enum HouseCaptureBundleError: LocalizedError {
+    case noRoom
+
+    var errorDescription: String? { "Scan a room before saving the house-capture bundle." }
+}
+
+/// Layout of a house-capture room bundle. `structure.json` holds the whole structure, and a
+/// structure with a single room is exactly that room's JSON, so both files are the same bytes.
+enum HouseCaptureBundleFiles {
+    static let structureFilename = "structure.json"
+
+    static func roomFilename(_ index: Int) -> String { "rooms/room-\(index).json" }
+
+    static func structureJSON(rooms: [Data]) -> Data? { rooms.count == 1 ? rooms[0] : nil }
 }
