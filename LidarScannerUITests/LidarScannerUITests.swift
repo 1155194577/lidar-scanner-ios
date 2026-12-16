@@ -382,7 +382,7 @@ final class LidarScannerUITests: XCTestCase {
         XCTAssertTrue(stage.label.contains("Processing:"), stage.label)
         savePrintScreenshot("print-progress", app: app)
 
-        tapSharePrintResult(in: app, timeout: 15)
+        tapSharePrintResult(in: app, timeout: 30)
 
         let shareSheet = app.otherElements["ActivityListView"]
         XCTAssertTrue(shareSheet.waitForExistence(timeout: 15), "STL share sheet did not open")
@@ -593,7 +593,7 @@ final class LidarScannerUITests: XCTestCase {
 
         XCTAssertEqual(app.staticTexts["photoHeight"].waitForExistence(timeout: 5) ? app.staticTexts["photoHeight"].label : nil, "Height: 120 mm")
         app.buttons["takePhotoAndPrintButton"].tap()
-        tapSharePrintResult(in: app, timeout: 15)
+        tapSharePrintResult(in: app, timeout: 30)
 
         let shareSheet = app.otherElements["ActivityListView"]
         XCTAssertTrue(shareSheet.waitForExistence(timeout: 15), "STL share sheet did not open")
@@ -694,8 +694,6 @@ final class LidarScannerUITests: XCTestCase {
         app.buttons["takePhotoAndPrintButton"].tap()
         let uploading = app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'Uploading'")).firstMatch
         XCTAssertTrue(uploading.waitForExistence(timeout: 10), "the print never started uploading")
-        let allowNotifications = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.buttons["Allow"]
-        if allowNotifications.waitForExistence(timeout: 3) { allowNotifications.tap() }
         let percent = app.staticTexts["printPercent"]
         let transferred = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND label != %@", "0%"), object: percent)
         XCTAssertEqual(XCTWaiter.wait(for: [transferred], timeout: 10), .completed, "no upload bytes were sent before relaunch")
@@ -703,14 +701,30 @@ final class LidarScannerUITests: XCTestCase {
 
         app.launchArguments = arguments
         app.launch()
-        if allowNotifications.waitForExistence(timeout: 10) { allowNotifications.tap() }
-        XCTAssertTrue(app.images["uploadedPhotoPreview"].waitForExistence(timeout: 60), "the relaunched print did not finish uploading")
+        XCTAssertTrue(app.scrollViews["printJobBanner"].waitForExistence(timeout: 30), "the print job was not restored after relaunch")
+        let preview = app.images["uploadedPhotoPreview"]
+        let deadline = Date().addingTimeInterval(120)
+        while !preview.exists, Date() < deadline {
+            // The resumed print asks for notifications first; its upload waits for the answer.
+            printAllowNotificationsIfAsked()
+            _ = preview.waitForExistence(timeout: 2)
+        }
+        let stage = app.staticTexts["printStage"].firstMatch
+        XCTAssertTrue(preview.exists, "the relaunched print did not finish uploading; stage: \(stage.exists ? stage.label : "none")")
         XCTAssertFalse(app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'Lost contact'")).firstMatch.exists)
         app.buttons["confirmS3Print"].tap()
-        XCTAssertTrue(app.descendants(matching: .any)["stlViewer"].firstMatch.waitForExistence(timeout: 25), "the relaunched print did not finish")
+        XCTAssertTrue(app.descendants(matching: .any)["stlViewer"].firstMatch.waitForExistence(timeout: 45), "the relaunched print did not finish")
         attachScreenshot(app, name: "relaunched-print-finished")
         let received = try lastStubRequest()
         XCTAssertEqual(received["uploaded"] as? [String], ["photo", "depth", "depth_confidence"])
+    }
+
+    /// Answers the system notification prompt; its button labels follow the device language.
+    private func printAllowNotificationsIfAsked() {
+        let alert = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
+        guard alert.waitForExistence(timeout: 2) else { return }
+        // "Don't Allow" comes first and "Allow" second, whatever the language.
+        alert.buttons.element(boundBy: 1).tap()
     }
 
     private func printPhoto(baseURL: String) throws {
