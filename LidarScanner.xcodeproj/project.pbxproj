@@ -8,12 +8,19 @@
 
 /* Begin PBXBuildFile section */
 		F10000000000000000000001 /* ScanShareService.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000002 /* ScanShareService.swift */; };
+		F10000000000000000000024 /* HouseCaptureMeshWriter.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000025 /* HouseCaptureMeshWriter.swift */; };
+		F10000000000000000000022 /* HouseCaptureExport.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000023 /* HouseCaptureExport.swift */; };
+		F10000000000000000000020 /* HouseCaptureTypes.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000021 /* HouseCaptureTypes.swift */; };
 		F10000000000000000000016 /* TrainingExport.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000017 /* TrainingExport.swift */; };
 		F10000000000000000000014 /* ColmapExport.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000015 /* ColmapExport.swift */; };
 		F10000000000000000000012 /* RecordingUnzip.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000013 /* RecordingUnzip.swift */; };
 		F10000000000000000000010 /* TrainingPose.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000011 /* TrainingPose.swift */; };
 		F10000000000000000000003 /* OnlineShareButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000004 /* OnlineShareButton.swift */; };
 		F10000000000000000000005 /* ScanShareServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000006 /* ScanShareServiceTests.swift */; };
+		F1000000000000000000002C /* HouseCaptureRoomTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000000000000000000002D /* HouseCaptureRoomTests.swift */; };
+		F1000000000000000000002A /* HouseCaptureMeshWriterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000000000000000000002B /* HouseCaptureMeshWriterTests.swift */; };
+		F10000000000000000000028 /* HouseCaptureExportTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000029 /* HouseCaptureExportTests.swift */; };
+		F10000000000000000000026 /* HouseCaptureTypesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000027 /* HouseCaptureTypesTests.swift */; };
 		F1000000000000000000001E /* TrainingExportTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000000000000000000001F /* TrainingExportTests.swift */; };
 		F1000000000000000000001C /* ColmapExportTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000000000000000000001D /* ColmapExportTests.swift */; };
 		F1000000000000000000001A /* RecordingUnzipTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000000000000000000001B /* RecordingUnzipTests.swift */; };
@@ -120,12 +127,19 @@
 
 /* Begin PBXFileReference section */
 		F10000000000000000000002 /* ScanShareService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScanShareService.swift; sourceTree = "<group>"; };
+		F10000000000000000000025 /* HouseCaptureMeshWriter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HouseCaptureMeshWriter.swift; sourceTree = "<group>"; };
+		F10000000000000000000023 /* HouseCaptureExport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HouseCaptureExport.swift; sourceTree = "<group>"; };
+		F10000000000000000000021 /* HouseCaptureTypes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HouseCaptureTypes.swift; sourceTree = "<group>"; };
 		F10000000000000000000017 /* TrainingExport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrainingExport.swift; sourceTree = "<group>"; };
 		F10000000000000000000015 /* ColmapExport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ColmapExport.swift; sourceTree = "<group>"; };
 		F10000000000000000000013 /* RecordingUnzip.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordingUnzip.swift; sourceTree = "<group>"; };
 		F10000000000000000000011 /* TrainingPose.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrainingPose.swift; sourceTree = "<group>"; };
 		F10000000000000000000004 /* OnlineShareButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnlineShareButton.swift; sourceTree = "<group>"; };
 		F10000000000000000000006 /* ScanShareServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScanShareServiceTests.swift; sourceTree = "<group>"; };
+		F1000000000000000000002D /* HouseCaptureRoomTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HouseCaptureRoomTests.swift; sourceTree = "<group>"; };
+		F1000000000000000000002B /* HouseCaptureMeshWriterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HouseCaptureMeshWriterTests.swift; sourceTree = "<group>"; };
+		F10000000000000000000029 /* HouseCaptureExportTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HouseCaptureExportTests.swift; sourceTree = "<group>"; };
+		F10000000000000000000027 /* HouseCaptureTypesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HouseCaptureTypesTests.swift; sourceTree = "<group>"; };
 		F1000000000000000000001F /* TrainingExportTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrainingExportTests.swift; sourceTree = "<group>"; };
 		F1000000000000000000001D /* ColmapExportTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ColmapExportTests.swift; sourceTree = "<group>"; };
 		F1000000000000000000001B /* RecordingUnzipTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordingUnzipTests.swift; sourceTree = "<group>"; };
@@ -242,6 +256,10 @@
 				B8D6A3F1C9E4057D2A6B8F3C /* SketchImageProcessorTests.swift */,
 				DAF2A85F7D7E839B808E7602 /* STLExporterTests.swift */,
 				F10000000000000000000006 /* ScanShareServiceTests.swift */,
+				F1000000000000000000002D /* HouseCaptureRoomTests.swift */,
+				F1000000000000000000002B /* HouseCaptureMeshWriterTests.swift */,
+				F10000000000000000000029 /* HouseCaptureExportTests.swift */,
+				F10000000000000000000027 /* HouseCaptureTypesTests.swift */,
 				F1000000000000000000001F /* TrainingExportTests.swift */,
 				F1000000000000000000001D /* ColmapExportTests.swift */,
 				F1000000000000000000001B /* RecordingUnzipTests.swift */,
@@ -300,6 +318,9 @@
 				86C1D1E620A18A53EC63D7A0 /* PrintJobManager.swift */,
 				0948124D94F88A05132C8D1C /* PrintService.swift */,
 				F10000000000000000000002 /* ScanShareService.swift */,
+				F10000000000000000000025 /* HouseCaptureMeshWriter.swift */,
+				F10000000000000000000023 /* HouseCaptureExport.swift */,
+				F10000000000000000000021 /* HouseCaptureTypes.swift */,
 				F10000000000000000000017 /* TrainingExport.swift */,
 				F10000000000000000000015 /* ColmapExport.swift */,
 				F10000000000000000000013 /* RecordingUnzip.swift */,
@@ -559,6 +580,9 @@
 				8D24E52EA9DBE0905CAD9F8B /* PrintJobManager.swift in Sources */,
 				4C5367025D965D1E2158BDC9 /* PrintService.swift in Sources */,
 				F10000000000000000000001 /* ScanShareService.swift in Sources */,
+				F10000000000000000000024 /* HouseCaptureMeshWriter.swift in Sources */,
+				F10000000000000000000022 /* HouseCaptureExport.swift in Sources */,
+				F10000000000000000000020 /* HouseCaptureTypes.swift in Sources */,
 				F10000000000000000000016 /* TrainingExport.swift in Sources */,
 				F10000000000000000000014 /* ColmapExport.swift in Sources */,
 				F10000000000000000000012 /* RecordingUnzip.swift in Sources */,
@@ -606,6 +630,10 @@
 				F358299C9768C7B853CFBC26 /* PrintServiceTests.swift in Sources */,
 				7DE70F0DC44AE8C71A244F94 /* STLExporterTests.swift in Sources */,
 				F10000000000000000000005 /* ScanShareServiceTests.swift in Sources */,
+				F1000000000000000000002C /* HouseCaptureRoomTests.swift in Sources */,
+				F1000000000000000000002A /* HouseCaptureMeshWriterTests.swift in Sources */,
+				F10000000000000000000028 /* HouseCaptureExportTests.swift in Sources */,
+				F10000000000000000000026 /* HouseCaptureTypesTests.swift in Sources */,
 				F1000000000000000000001E /* TrainingExportTests.swift in Sources */,
 				F1000000000000000000001C /* ColmapExportTests.swift in Sources */,
 				F1000000000000000000001A /* RecordingUnzipTests.swift in Sources */,

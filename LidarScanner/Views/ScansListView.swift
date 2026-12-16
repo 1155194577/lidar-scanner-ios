@@ -8,12 +8,14 @@ struct ScansListView: View {
         case filledSTL(ScanFile)
         case pointCloud(ScanFile, PointCloudFormat)
         case training(ScanFile)
+        case houseCapture(ScanFile)
 
         var title: String {
             switch self {
             case .stl, .filledSTL: return "STL"
             case .pointCloud(_, let format): return format.title
             case .training: return "Training Data"
+            case .houseCapture: return "House-Capture Session"
             }
         }
     }
@@ -29,6 +31,7 @@ struct ScansListView: View {
     @State private var stlFile: STLFile?
     @State private var pointCloudFile: PointCloudFile?
     @State private var trainingData: TrainingDatasetFile?
+    @State private var houseCaptureSession: HouseCaptureSessionFile?
 
     var body: some View {
         Group {
@@ -99,6 +102,9 @@ struct ScansListView: View {
         .sheet(item: $trainingData) { data in
             ActivityView(items: [data.url]) { trainingData = nil }
         }
+        .sheet(item: $houseCaptureSession) { file in
+            ActivityView(items: [file.url]) { houseCaptureSession = nil }
+        }
         .sheet(item: $uploadedURL) { result in
             UploadedLinkSheet(url: result.url) { uploadedURL = nil }
         }
@@ -151,6 +157,11 @@ struct ScansListView: View {
                         pendingExport = .training(scan)
                     } label: {
                         Label("Export for Training", systemImage: "square.and.arrow.down")
+                    }
+                    Button {
+                        pendingExport = .houseCapture(scan)
+                    } label: {
+                        Label("Export House-Capture Session", systemImage: "house.and.flag")
                     }
                     Divider()
                     Button(role: .destructive) {
@@ -273,6 +284,8 @@ struct ScansListView: View {
                 let result = try await TrainingExport.nerfstudio(fromRecording: scan.url, to: directory)
                 try Task.checkCancellation()
                 trainingData = TrainingDatasetFile(url: result.output)
+            case .houseCapture(let scan):
+                houseCaptureSession = try await HouseCaptureSessionFile.export(scan)
             }
         } catch {
             if !Task.isCancelled {
@@ -342,6 +355,8 @@ private struct ScanDetailView: View {
     @State private var showingPlanShare = false
     @State private var pendingTrainingExport = false
     @State private var trainingData: TrainingDatasetFile?
+    @State private var pendingHouseCaptureExport = false
+    @State private var houseCaptureSession: HouseCaptureSessionFile?
     @State private var confirmingDelete = false
     @State private var error: (title: String, message: String)?
 
@@ -361,6 +376,11 @@ private struct ScanDetailView: View {
                         pendingTrainingExport = true
                     } label: {
                         Label("Export for Training", systemImage: "square.and.arrow.down")
+                    }
+                    Button {
+                        pendingHouseCaptureExport = true
+                    } label: {
+                        Label("Export House-Capture Session", systemImage: "house.and.flag")
                     }
                 }
             } else if !scan.kind.isStandalonePrint {
@@ -420,11 +440,11 @@ private struct ScanDetailView: View {
                 .accessibilityIdentifier("uploadToCloudflareButton")
             }
         }
-        .disabled(pendingPlanExport != nil || pendingTrainingExport || pendingUpload)
+        .disabled(pendingPlanExport != nil || pendingTrainingExport || pendingHouseCaptureExport || pendingUpload)
         .navigationTitle(scan.name)
         .navigationBarTitleDisplayMode(.inline)
         .overlay {
-            if pendingPlanExport != nil || pendingTrainingExport {
+            if pendingPlanExport != nil || pendingTrainingExport || pendingHouseCaptureExport {
                 ProgressView("Preparing\u{2026}")
                     .padding()
                     .background(.regularMaterial)
@@ -471,6 +491,17 @@ private struct ScanDetailView: View {
                 }
             }
         }
+        .task(id: pendingHouseCaptureExport) {
+            guard pendingHouseCaptureExport else { return }
+            defer { pendingHouseCaptureExport = false }
+            do {
+                houseCaptureSession = try await HouseCaptureSessionFile.export(scan)
+            } catch {
+                if !Task.isCancelled {
+                    self.error = ("Couldn't export house-capture session", error.localizedDescription)
+                }
+            }
+        }
         .task(id: pendingUpload) {
             guard pendingUpload else { return }
             defer { if !Task.isCancelled { pendingUpload = false } }
@@ -502,6 +533,9 @@ private struct ScanDetailView: View {
         .sheet(item: $trainingData) { data in
             ActivityView(items: [data.url]) { trainingData = nil }
         }
+        .sheet(item: $houseCaptureSession) { file in
+            ActivityView(items: [file.url]) { houseCaptureSession = nil }
+        }
         .sheet(item: $uploadedURL) { result in
             UploadedLinkSheet(url: result.url) { uploadedURL = nil }
         }
@@ -512,7 +546,7 @@ private struct ScanDetailView: View {
                 } label: {
                     Label("Delete", systemImage: "trash")
                 }
-                .disabled(pendingPlanExport != nil || pendingTrainingExport || pendingUpload)
+                .disabled(pendingPlanExport != nil || pendingTrainingExport || pendingHouseCaptureExport || pendingUpload)
                 .accessibilityIdentifier("deleteScanButton")
             }
         }
@@ -560,6 +594,38 @@ private final class TrainingDatasetFile: Identifiable {
 
     deinit {
         try? FileManager.default.removeItem(at: url)
+    }
+}
+
+/// A finished house-capture session ZIP in a temporary directory, cleaned up when the share
+/// sheet closes. The ZIP's parent holds only the exported session and the ZIP.
+private final class HouseCaptureSessionFile: Identifiable {
+    let url: URL
+
+    var id: URL { url }
+
+    init(url: URL) {
+        self.url = url
+    }
+
+    deinit {
+        try? FileManager.default.removeItem(at: url.deletingLastPathComponent())
+    }
+}
+
+private extension HouseCaptureSessionFile {
+    /// Runs the semantic export into a unique temp directory, zips the result beside it and
+    /// returns the shareable ZIP.
+    static func export(_ scan: ScanFile) async throws -> HouseCaptureSessionFile {
+        let container = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: container, withIntermediateDirectories: true)
+        let directory = container.appendingPathComponent("session", isDirectory: true)
+        let result = try await HouseCaptureExport.session(fromRecording: scan.url, to: directory)
+        try Task.checkCancellation()
+        let zip = container.appendingPathComponent("house-capture-session.zip")
+        try RecordingZip.zip(directory: result.output, to: zip)
+        return HouseCaptureSessionFile(url: zip)
     }
 }
 
