@@ -8,6 +8,7 @@ struct ScansListView: View {
         case filledSTL(ScanFile)
         case pointCloud(ScanFile, PointCloudFormat)
         case training(ScanFile)
+        case strippedRecording(ScanFile)
         case houseCapture(ScanFile)
 
         var title: String {
@@ -15,6 +16,7 @@ struct ScansListView: View {
             case .stl, .filledSTL: return "STL"
             case .pointCloud(_, let format): return format.title
             case .training: return "Training Data"
+            case .strippedRecording: return "Recording without GPS"
             case .houseCapture: return "House-Capture Session"
             }
         }
@@ -30,7 +32,8 @@ struct ScansListView: View {
     @State private var uploadedURL: UploadResult?
     @State private var stlFile: STLFile?
     @State private var pointCloudFile: PointCloudFile?
-    @State private var trainingData: TrainingDatasetFile?
+    @State private var trainingData: TemporaryShareFile?
+    @State private var strippedRecording: TemporaryShareFile?
     @State private var houseCaptureSession: HouseCaptureSessionFile?
 
     var body: some View {
@@ -101,6 +104,9 @@ struct ScansListView: View {
         }
         .sheet(item: $trainingData) { data in
             ActivityView(items: [data.url]) { trainingData = nil }
+        }
+        .sheet(item: $strippedRecording) { file in
+            ActivityView(items: [file.url]) { strippedRecording = nil }
         }
         .sheet(item: $houseCaptureSession) { file in
             ActivityView(items: [file.url]) { houseCaptureSession = nil }
@@ -178,6 +184,11 @@ struct ScansListView: View {
                 .accessibilityIdentifier("share-\(scan.name)")
 
                 Menu {
+                    Button {
+                        pendingExport = .strippedRecording(scan)
+                    } label: {
+                        Label("Share without GPS", systemImage: "location.slash")
+                    }
                     uploadButton(for: scan)
                 } label: {
                     Image(systemName: "ellipsis.circle")
@@ -283,7 +294,14 @@ struct ScansListView: View {
                     .appendingPathComponent(UUID().uuidString, isDirectory: true)
                 let result = try await TrainingExport.nerfstudio(fromRecording: scan.url, to: directory)
                 try Task.checkCancellation()
-                trainingData = TrainingDatasetFile(url: result.output)
+                trainingData = TemporaryShareFile(url: result.output)
+            case .strippedRecording(let scan):
+                let source = scan.url
+                let output = FileManager.default.temporaryDirectory
+                    .appendingPathComponent("\(UUID().uuidString).zip")
+                try await Task.detached { try RecordingPrivacy.strippedCopy(of: source, to: output) }.value
+                try Task.checkCancellation()
+                strippedRecording = TemporaryShareFile(url: output)
             case .houseCapture(let scan):
                 houseCaptureSession = try await HouseCaptureSessionFile.export(scan)
             }
@@ -354,7 +372,9 @@ private struct ScanDetailView: View {
     @State private var shareURL: URL?
     @State private var showingPlanShare = false
     @State private var pendingTrainingExport = false
-    @State private var trainingData: TrainingDatasetFile?
+    @State private var trainingData: TemporaryShareFile?
+    @State private var pendingStrip = false
+    @State private var strippedRecording: TemporaryShareFile?
     @State private var pendingHouseCaptureExport = false
     @State private var houseCaptureSession: HouseCaptureSessionFile?
     @State private var showingMarketingVideo = false
@@ -374,10 +394,18 @@ private struct ScanDetailView: View {
                         Label("Share ZIP", systemImage: "square.and.arrow.up")
                     }
                     Button {
+                        pendingStrip = true
+                    } label: {
+                        Label("Share without GPS", systemImage: "location.slash")
+                    }
+                    Button {
                         pendingTrainingExport = true
                     } label: {
                         Label("Export for Training", systemImage: "square.and.arrow.down")
                     }
+                    Text("This recording includes GPS location history. Use Share without GPS to leave it out.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                     Button {
                         pendingHouseCaptureExport = true
                     } label: {
@@ -451,11 +479,11 @@ private struct ScanDetailView: View {
                 .accessibilityIdentifier("uploadToCloudflareButton")
             }
         }
-        .disabled(pendingPlanExport != nil || pendingTrainingExport || pendingHouseCaptureExport || pendingUpload)
+        .disabled(pendingPlanExport != nil || pendingTrainingExport || pendingUpload || pendingStrip || pendingHouseCaptureExport)
         .navigationTitle(scan.name)
         .navigationBarTitleDisplayMode(.inline)
         .overlay {
-            if pendingPlanExport != nil || pendingTrainingExport || pendingHouseCaptureExport {
+            if pendingPlanExport != nil || pendingTrainingExport || pendingStrip || pendingHouseCaptureExport {
                 ProgressView("Preparing\u{2026}")
                     .padding()
                     .background(.regularMaterial)
@@ -495,10 +523,26 @@ private struct ScanDetailView: View {
                     .appendingPathComponent(UUID().uuidString, isDirectory: true)
                 let result = try await TrainingExport.nerfstudio(fromRecording: scan.url, to: directory)
                 try Task.checkCancellation()
-                trainingData = TrainingDatasetFile(url: result.output)
+                trainingData = TemporaryShareFile(url: result.output)
             } catch {
                 if !Task.isCancelled {
                     self.error = ("Couldn't export training data", error.localizedDescription)
+                }
+            }
+        }
+        .task(id: pendingStrip) {
+            guard pendingStrip else { return }
+            defer { pendingStrip = false }
+            do {
+                let source = scan.url
+                let output = FileManager.default.temporaryDirectory
+                    .appendingPathComponent("\(UUID().uuidString).zip")
+                try await Task.detached { try RecordingPrivacy.strippedCopy(of: source, to: output) }.value
+                try Task.checkCancellation()
+                strippedRecording = TemporaryShareFile(url: output)
+            } catch {
+                if !Task.isCancelled {
+                    self.error = ("Couldn't prepare the recording", error.localizedDescription)
                 }
             }
         }
@@ -544,6 +588,9 @@ private struct ScanDetailView: View {
         .sheet(item: $trainingData) { data in
             ActivityView(items: [data.url]) { trainingData = nil }
         }
+        .sheet(item: $strippedRecording) { file in
+            ActivityView(items: [file.url]) { strippedRecording = nil }
+        }
         .sheet(item: $houseCaptureSession) { file in
             ActivityView(items: [file.url]) { houseCaptureSession = nil }
         }
@@ -560,6 +607,7 @@ private struct ScanDetailView: View {
                 } label: {
                     Label("Delete", systemImage: "trash")
                 }
+                .disabled(pendingPlanExport != nil || pendingTrainingExport || pendingUpload || pendingStrip)
                 .disabled(pendingPlanExport != nil || pendingTrainingExport || pendingHouseCaptureExport || pendingUpload)
                 .accessibilityIdentifier("deleteScanButton")
             }
@@ -596,8 +644,8 @@ private struct ScanDetailView: View {
     }
 }
 
-/// A finished training export in a temporary directory, cleaned up when the share sheet closes.
-private final class TrainingDatasetFile: Identifiable {
+/// A finished export in a temporary directory, cleaned up when the share sheet closes.
+private final class TemporaryShareFile: Identifiable {
     let url: URL
 
     var id: URL { url }
