@@ -72,6 +72,18 @@ jobs:
           npm ci
           node --test worker.test.mjs
 
+  share-worker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Test the share Worker
+        working-directory: cloudflare/share-worker
+        run: node --test worker.test.mjs
+
   simulator-build:
     runs-on: macos-15
     timeout-minutes: 15

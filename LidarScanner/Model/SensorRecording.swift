@@ -572,6 +572,82 @@ enum RecordingZip {
     }
 }
 
+/// Privacy helpers for sharing a recording.
+enum RecordingPrivacy {
+    enum StripError: LocalizedError {
+        case missingBundle
+
+        var errorDescription: String? {
+            "The recording ZIP does not contain a recording bundle."
+        }
+    }
+
+    /// Copies a recording ZIP to `output` without location data: drops gps.jsonl,
+    /// clears each frame's `gps` and the summary's start/end locations.
+    static func strippedCopy(of zip: URL, to output: URL) throws {
+        let files = FileManager.default
+        let work = files.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? files.removeItem(at: work) }
+        try RecordingUnzip.extract(zip, to: work)
+        let bundle = try bundleRoot(in: work)
+        let gps = bundle.appendingPathComponent("gps.jsonl")
+        if files.fileExists(atPath: gps.path) { try files.removeItem(at: gps) }
+        try stripLocations(fromMetadata: bundle.appendingPathComponent("metadata.jsonl"))
+        let summaryURL = bundle.appendingPathComponent(RecordingBundleWriter.summaryFilename)
+        var summary = try JSONDecoder().decode(RecordingSummary.self, from: Data(contentsOf: summaryURL))
+        summary.startLocation = nil
+        summary.endLocation = nil
+        try JSONEncoder().encode(summary).write(to: summaryURL, options: .atomic)
+        try RecordingZip.zip(directory: bundle, to: output)
+    }
+
+    /// The extracted bundle root: the directory itself, or its single top-level folder when the
+    /// ZIP was made from the recording's working directory.
+    static func bundleRoot(in work: URL) throws -> URL {
+        let files = FileManager.default
+        if files.fileExists(atPath: work.appendingPathComponent("metadata.jsonl").path) { return work }
+        let entries = (try? files.contentsOfDirectory(at: work, includingPropertiesForKeys: [.isDirectoryKey])) ?? []
+        if let nested = entries.first(where: {
+            (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
+                && files.fileExists(atPath: $0.appendingPathComponent("metadata.jsonl").path)
+        }) { return nested }
+        throw StripError.missingBundle
+    }
+
+    /// Rewrites metadata.jsonl in place, clearing each frame's embedded GPS fix.
+    private static func stripLocations(fromMetadata url: URL) throws {
+        let files = FileManager.default
+        let temporary = url.deletingLastPathComponent().appendingPathComponent("metadata.jsonl.stripped")
+        try? files.removeItem(at: temporary)
+        let output = try openRecordingFile(at: temporary)
+        let input = try FileHandle(forReadingFrom: url)
+        defer { try? input.close() }
+        let decoder = JSONDecoder()
+        let encoder = JSONEncoder()
+        var pending = Data()
+        while let chunk = try input.read(upToCount: 64 * 1024), !chunk.isEmpty {
+            pending.append(chunk)
+            var start = pending.startIndex
+            while let end = pending[start...].firstIndex(of: 0x0a) {
+                var frame = try decoder.decode(SensorFrame.self, from: pending[start..<end])
+                frame.gps = nil
+                var line = try encoder.encode(frame)
+                line.append(0x0a)
+                try output.write(contentsOf: line)
+                start = pending.index(after: end)
+            }
+            pending.removeSubrange(..<start)
+        }
+        try output.close()
+        guard pending.isEmpty else { throw RecordingFileError.incompleteMetadata }
+        // Replace the original only once the whole file is written.
+        if (try? files.replaceItemAt(url, withItemAt: temporary)) == nil {
+            try files.removeItem(at: url)
+            try files.moveItem(at: temporary, to: url)
+        }
+    }
+}
+
 @MainActor
 final class LocationRecorder: NSObject, ObservableObject, CLLocationManagerDelegate {
     @Published private(set) var location: CLLocation?

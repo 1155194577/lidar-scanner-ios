@@ -2,6 +2,15 @@
 
 An iPhone app that uses the camera and LiDAR sensor for 3D scanning, recording and live measurements.
 
+**At a glance**
+
+- Raw sensor bundles with full per-frame metadata (full-resolution JPEGs, LiDAR depth, camera pose, feature points, IMU, GPS and timing), plus training-dataset exports for nerfstudio, Brush, LichtFeld Studio and COLMAP. See [Sensor Recording](#sensor-recording).
+- Point-cloud export to PLY (binary or ASCII), LAS or E57, keeping ARKit surface classes where available.
+- STL export and a print pipeline that runs on a print server or entirely on the phone, with PDF and PNG model sheets. See [Printing a scan](#printing-a-scan).
+- On-device TripoSR for Offline Photo Print and Sketch to 3D, with no internet needed after the one-time model download. See [Offline Photo Print](#offline-photo-print).
+- Cloudflare sharing and storage: uploads to a private R2 bucket with signed download links.
+- Marketing Video: templated camera moves, optional title and watermark, exported as 9:16, 1:1 or 16:9 MP4. See [Marketing Video](#marketing-video).
+
 | Mode | Framework | Output |
 | --- | --- | --- |
 | **Room Scan** | [RoomPlan](https://developer.apple.com/documentation/roomplan) | A parametric 3D model of a room: walls, doors, windows and furniture. |
@@ -56,7 +65,7 @@ Apps signed with a free Personal Team expire after 7 days; reconnect the phone a
 - **Room Scan:** tap *Room Scan*, walk slowly around the room pointing the phone at walls, floor and furniture, tap **Done**, then **Save Scan**.
 - **Photo Print:** point the phone at an object, tap where it sits on the surface, then tap its top. The app measures the height with LiDAR; tap **Take Photo & Print** to send one photo, that frame's LiDAR depth map and camera intrinsics, and the height to the print server. The server builds the full shape from the photo and fits it to the LiDAR depth of the visible side for true size and pose. Before printing, the app asks the server to check the shot; if the phone points more than 30° down, the background is cluttered or the object is cut off, it shows why with **Retake** or **Print Anyway**. If the check fails or takes over 45 s, it prints straight away.
 - **Face Scan:** needs Face ID (the front TrueDepth camera). Hold the phone at arm's length, look straight at the screen, set the bust height (default 100 mm) and tap **Capture Face & Print**. The app sends the front-camera photo, its TrueDepth depth map, the camera and face poses and the ARKit face mesh with `mode=face`; the print server fills in the back of the head and returns a bust STL. Save the bust to keep it under **Face Prints** in My Scans, or share the STL. With **Settings → Face Scan → Turn-your-head capture** on (off by default; needs a print server with multi-view face support), tap **Start Face Scan**, look straight ahead, then slowly turn your head left and right as prompted: the app captures up to five views (front, about 30° and 60° each way) from the same AR session and uploads the extras as `view_count` plus `view_<i>_*` fields, so the server only has to guess the back of the head. **Print Now** prints with the views captured so far.
-- **Sketch to 3D:** no LiDAR needed. Photograph a drawing on plain paper (or pick one from your photo library), set the print height and tap **Build 3D Model**. The app finds the page, keeps the dark ink's colour and builds the model on this iPhone with the same offline TripoSR models as Offline Photo Print (tap **Download Model** once, 411 MB). Thick, closed outlines give the best models; blank paper is ignored. Finished models are saved under **Sketches** in My Scans and print like any other STL.
+- **Sketch to 3D:** no LiDAR needed. Photograph a drawing on plain paper (or pick one from your photo library), set the print height and tap **Build 3D Model**. The app finds the page, keeps the dark ink's colour and builds the model on this iPhone with the same offline TripoSR models as Offline Photo Print (tap **Download Model** once; 411 MB, or 822 MB on devices with 8 GB of RAM). Thick, closed outlines give the best models; blank paper is ignored. Finished models are saved under **Sketches** in My Scans and print like any other STL.
 
 Sketch to 3D and Photo Print can preview and share a separate colour model (GLB) when colour is available. Offline jobs use a small optional decoder downloaded on demand. The STL remains the print file; the server's colour preview shows the original reconstruction, before any LiDAR fusion or print preparation.
 - **Object Scan:** follow the five-step guide to choose a matte, textured object and set up even light and a contrasting surface. Tap **Start Scanning**, **Continue**, fit the box snugly, then **Start Capture**. Stay about 30–60 cm away and circle slowly for three passes: chest height, lower near object height, then a rigid object flipped onto its side or a high angle. Follow the live coaching; **How to scan** reopens the guide. Tap **Finish** after three passes for better coverage. The model builds on the phone in a few minutes; keep the app open and the phone plugged in. **Skip** bypasses the guide, not device requirements. While capturing, a compact **walk card** in the top-right corner shows the object's point cloud captured so far, an arrow that advances around it as photos are taken, the live coaching hint (for example **Keep walking round the object**), and a photo counter — it turns into a checkmark and **Ready** when the pass is complete.
@@ -152,6 +161,17 @@ continues processing after a client disconnects. Restarting it clears its jobs.
 
 Then set Settings to `http://localhost:8765` (simulator) or your Mac's address, e.g. `http://192.168.1.20:8765` (iPhone, allow local network access when asked), with token `stub-token`.
 
+## Marketing Video
+
+Open a scan in **My Scans**, then tap **Marketing Video** on its detail screen (recordings do not have it). The sheet renders a short clip of the model:
+
+- **Camera template:** Orbit 360°, Orbit 180° or Dolly In.
+- **Aspect ratio:** 9:16 (1080 × 1920), 1:1 (1080 × 1080) or 16:9 (1920 × 1080), at 30 fps.
+- **Background:** dark, studio or light.
+- **Text:** an optional title and subtitle, placed at the top or bottom, and a watermark reading "Scanned with LiDAR Scanner" that is on by default.
+
+**Export Video** renders an H.264 MP4 on the phone (SceneKit, on iOS 17 or later) and opens the share sheet when it finishes. The same sheet offers **Share Video** again and **Save to Photos**.
+
 ## Upload to TestFlight
 
 TestFlight needs a paid Apple Developer Program account and a signed, archived build, so it is not part of the free-Personal-Team flow above. The **TestFlight** workflow (`.github/workflows/release.yml`) archives the Release configuration and uploads it to App Store Connect automatically; run it from the Actions tab or by pushing a tag like `v1.0.0`.
@@ -183,3 +203,7 @@ xcodebuild test -project LidarScanner.xcodeproj -scheme LidarScanner \
 ```
 
 Start `python3 scripts/print_stub.py --token stub-token` first: the Print UI tests send to it. To also test against the live server, add `TEST_RUNNER_PRINT_LIVE_URL=<server> TEST_RUNNER_PRINT_LIVE_TOKEN=<token>` before `xcodebuild`. The simulator has no LiDAR, so the UI tests cover navigation, the unsupported-device screens, the scan library and printing. They use the launch arguments in `LidarScanner/App/LaunchArguments.swift` to reset and seed sample scans. Scanning itself has to be tried on a device.
+
+## Licence
+
+MIT. See [`LICENSE`](LICENSE).

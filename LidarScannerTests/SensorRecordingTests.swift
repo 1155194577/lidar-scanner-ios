@@ -322,6 +322,68 @@ final class SensorRecordingTests: XCTestCase {
         XCTAssertEqual(location.unixTime, 1_770_000_002, accuracy: 0.001)
     }
 
+    func testStrippedCopyRemovesAllLocationHistory() throws {
+        let parent = try makeDirectory()
+        defer { try? FileManager.default.removeItem(at: parent) }
+        let bundle = parent.appendingPathComponent("Recording", isDirectory: true)
+        let frames = bundle.appendingPathComponent("frames", isDirectory: true)
+        try FileManager.default.createDirectory(at: frames, withIntermediateDirectories: true)
+
+        var first = frame(101)
+        first.gps = fix(101)
+        first.poseSegment = 2
+        var second = frame(102)
+        second.gps = fix(102)
+        let encoder = JSONEncoder()
+        var metadata = Data()
+        for value in [first, second] {
+            metadata.append(try encoder.encode(value))
+            metadata.append(0x0a)
+        }
+        try metadata.write(to: bundle.appendingPathComponent("metadata.jsonl"))
+        var gpsLog = Data()
+        for location in [fix(101), fix(102)] {
+            gpsLog.append(try encoder.encode(location))
+            gpsLog.append(0x0a)
+        }
+        try gpsLog.write(to: bundle.appendingPathComponent("gps.jsonl"))
+        var recordingSummary = summary(frameCount: 2)
+        recordingSummary.startLocation = fix(101)
+        recordingSummary.endLocation = fix(102)
+        try encoder.encode(recordingSummary).write(to: bundle.appendingPathComponent("summary.json"))
+        let jpeg = Data([0xff, 0xd8, 0xff, 0xe0])
+        let depth = Data([1, 2, 3, 4, 5, 6, 7, 8])
+        try jpeg.write(to: frames.appendingPathComponent("000000.jpg"))
+        try depth.write(to: bundle.appendingPathComponent("depth.raw"))
+
+        let input = parent.appendingPathComponent("input.zip")
+        let output = parent.appendingPathComponent("output.zip")
+        try RecordingZip.zip(directory: bundle, to: input)
+        try RecordingPrivacy.strippedCopy(of: input, to: output)
+
+        let extracted = parent.appendingPathComponent("extracted", isDirectory: true)
+        try RecordingUnzip.extract(output, to: extracted)
+        let root = try RecordingPrivacy.bundleRoot(in: extracted)
+
+        XCTAssertFalse(FileManager.default.fileExists(atPath: root.appendingPathComponent("gps.jsonl").path))
+        let strippedFrames: [SensorFrame] = try readLines("metadata.jsonl", from: root)
+        XCTAssertEqual(strippedFrames.count, 2)
+        XCTAssertTrue(strippedFrames.allSatisfy { $0.gps == nil })
+        XCTAssertEqual(strippedFrames.map(\.poseSegment), [2, 0])
+        var expectedFirst = first
+        expectedFirst.gps = nil
+        var expectedSecond = second
+        expectedSecond.gps = nil
+        XCTAssertEqual(strippedFrames, [expectedFirst, expectedSecond])
+        let strippedSummary = try JSONDecoder().decode(
+            RecordingSummary.self, from: Data(contentsOf: root.appendingPathComponent("summary.json")))
+        XCTAssertNil(strippedSummary.startLocation)
+        XCTAssertNil(strippedSummary.endLocation)
+        XCTAssertEqual(strippedSummary.frameCount, recordingSummary.frameCount)
+        XCTAssertEqual(try Data(contentsOf: root.appendingPathComponent("frames").appendingPathComponent("000000.jpg")), jpeg)
+        XCTAssertEqual(try Data(contentsOf: root.appendingPathComponent("depth.raw")), depth)
+    }
+
     private func imageBuffer() throws -> CVPixelBuffer {
         var buffer: CVPixelBuffer?
         XCTAssertEqual(CVPixelBufferCreate(nil, 1, 1, kCVPixelFormatType_32BGRA, nil, &buffer), kCVReturnSuccess)
