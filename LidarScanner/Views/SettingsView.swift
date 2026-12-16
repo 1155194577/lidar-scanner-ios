@@ -9,6 +9,7 @@ struct SettingsView: View {
     @ObservedObject private var onDeviceModel = OnDeviceModelStore.shared
     @State private var printToken = KeychainStore.read(PrintService.tokenKey) ?? ""
     @AppStorage(ScanShareService.baseURLKey) private var shareBaseURL = ScanShareService.defaultBaseURL
+    @AppStorage(CloudflareStorageService.baseURLKey) private var storageBaseURL = CloudflareStorageService.defaultBaseURL
 
     var body: some View {
         NavigationStack {
@@ -72,6 +73,21 @@ struct SettingsView: View {
                     Text("Online Sharing")
                 } footer: {
                     Text("Share Online uploads your model to this server. Anyone with the viewer link can view and download the model. The upload token is kept in the Keychain.")
+                }
+                Section {
+                    TextField("Storage server URL", text: $storageBaseURL)
+                        .keyboardType(.URL)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                    Button("Reset Storage Server to Default") { storageBaseURL = CloudflareStorageService.defaultBaseURL }
+                        .disabled(storageBaseURL == CloudflareStorageService.defaultBaseURL)
+                    if let account = CloudflareStorageService.tokenAccount(for: storageBaseURL) {
+                        ShareTokenField(account: account).id(account)
+                    }
+                } header: {
+                    Text("Cloudflare Storage")
+                } footer: {
+                    Text("Upload to Cloudflare sends scans and recordings to your private storage bucket. Download links are signed and expire after 7 days. The upload token is kept in the Keychain.")
                 }
             }
             .navigationTitle("Settings")

@@ -6,7 +6,7 @@ import simd
 final class STLFile: Identifiable, Sendable {
     let url: URL
 
-    fileprivate init(url: URL) {
+    init(url: URL) {
         self.url = url
     }
 
