@@ -8,6 +8,8 @@
 
 /* Begin PBXBuildFile section */
 		F10000000000000000000001 /* ScanShareService.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000002 /* ScanShareService.swift */; };
+		F1000000000000000000000B /* BarometerRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000000000000000000000C /* BarometerRecorder.swift */; };
+		F1000000000000000000000D /* HeadingRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000000000000000000000E /* HeadingRecorder.swift */; };
 		F10000000000000000000024 /* HouseCaptureMeshWriter.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000025 /* HouseCaptureMeshWriter.swift */; };
 		F10000000000000000000022 /* HouseCaptureExport.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000023 /* HouseCaptureExport.swift */; };
 		F10000000000000000000020 /* HouseCaptureTypes.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000021 /* HouseCaptureTypes.swift */; };
@@ -134,6 +136,8 @@
 
 /* Begin PBXFileReference section */
 		F10000000000000000000002 /* ScanShareService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScanShareService.swift; sourceTree = "<group>"; };
+		F1000000000000000000000C /* BarometerRecorder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BarometerRecorder.swift; sourceTree = "<group>"; };
+		F1000000000000000000000E /* HeadingRecorder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HeadingRecorder.swift; sourceTree = "<group>"; };
 		F10000000000000000000025 /* HouseCaptureMeshWriter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HouseCaptureMeshWriter.swift; sourceTree = "<group>"; };
 		F10000000000000000000023 /* HouseCaptureExport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HouseCaptureExport.swift; sourceTree = "<group>"; };
 		F10000000000000000000021 /* HouseCaptureTypes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HouseCaptureTypes.swift; sourceTree = "<group>"; };
@@ -336,6 +340,8 @@
 				86C1D1E620A18A53EC63D7A0 /* PrintJobManager.swift */,
 				0948124D94F88A05132C8D1C /* PrintService.swift */,
 				F10000000000000000000002 /* ScanShareService.swift */,
+				F1000000000000000000000C /* BarometerRecorder.swift */,
+				F1000000000000000000000E /* HeadingRecorder.swift */,
 				F10000000000000000000025 /* HouseCaptureMeshWriter.swift */,
 				F10000000000000000000023 /* HouseCaptureExport.swift */,
 				F10000000000000000000021 /* HouseCaptureTypes.swift */,
@@ -601,6 +607,8 @@
 				8D24E52EA9DBE0905CAD9F8B /* PrintJobManager.swift in Sources */,
 				4C5367025D965D1E2158BDC9 /* PrintService.swift in Sources */,
 				F10000000000000000000001 /* ScanShareService.swift in Sources */,
+				F1000000000000000000000B /* BarometerRecorder.swift in Sources */,
+				F1000000000000000000000D /* HeadingRecorder.swift in Sources */,
 				F10000000000000000000024 /* HouseCaptureMeshWriter.swift in Sources */,
 				F10000000000000000000022 /* HouseCaptureExport.swift in Sources */,
 				F10000000000000000000020 /* HouseCaptureTypes.swift in Sources */,
