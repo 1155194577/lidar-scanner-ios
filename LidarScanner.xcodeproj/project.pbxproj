@@ -8,6 +8,9 @@
 
 /* Begin PBXBuildFile section */
 		F10000000000000000000001 /* ScanShareService.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000002 /* ScanShareService.swift */; };
+		F10000000000000000000044 /* CadMeasurements.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000045 /* CadMeasurements.swift */; };
+		F10000000000000000000042 /* CadExport.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000043 /* CadExport.swift */; };
+		F10000000000000000000040 /* CadPointCloud.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000041 /* CadPointCloud.swift */; };
 		F1000000000000000000000B /* BarometerRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000000000000000000000C /* BarometerRecorder.swift */; };
 		F1000000000000000000000D /* HeadingRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000000000000000000000E /* HeadingRecorder.swift */; };
 		F10000000000000000000024 /* HouseCaptureMeshWriter.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000025 /* HouseCaptureMeshWriter.swift */; };
@@ -23,6 +26,9 @@
 		F10000000000000000000010 /* TrainingPose.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000011 /* TrainingPose.swift */; };
 		F10000000000000000000003 /* OnlineShareButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000004 /* OnlineShareButton.swift */; };
 		F10000000000000000000005 /* ScanShareServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000006 /* ScanShareServiceTests.swift */; };
+		F1000000000000000000004A /* CadMeasurementsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000000000000000000004B /* CadMeasurementsTests.swift */; };
+		F10000000000000000000048 /* CadExportTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000049 /* CadExportTests.swift */; };
+		F10000000000000000000046 /* CadPointCloudTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000047 /* CadPointCloudTests.swift */; };
 		F1000000000000000000002C /* HouseCaptureRoomTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000000000000000000002D /* HouseCaptureRoomTests.swift */; };
 		F1000000000000000000002A /* HouseCaptureMeshWriterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000000000000000000002B /* HouseCaptureMeshWriterTests.swift */; };
 		F10000000000000000000028 /* HouseCaptureExportTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000029 /* HouseCaptureExportTests.swift */; };
@@ -136,6 +142,9 @@
 
 /* Begin PBXFileReference section */
 		F10000000000000000000002 /* ScanShareService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScanShareService.swift; sourceTree = "<group>"; };
+		F10000000000000000000045 /* CadMeasurements.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CadMeasurements.swift; sourceTree = "<group>"; };
+		F10000000000000000000043 /* CadExport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CadExport.swift; sourceTree = "<group>"; };
+		F10000000000000000000041 /* CadPointCloud.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CadPointCloud.swift; sourceTree = "<group>"; };
 		F1000000000000000000000C /* BarometerRecorder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BarometerRecorder.swift; sourceTree = "<group>"; };
 		F1000000000000000000000E /* HeadingRecorder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HeadingRecorder.swift; sourceTree = "<group>"; };
 		F10000000000000000000025 /* HouseCaptureMeshWriter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HouseCaptureMeshWriter.swift; sourceTree = "<group>"; };
@@ -151,6 +160,9 @@
 		F10000000000000000000011 /* TrainingPose.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrainingPose.swift; sourceTree = "<group>"; };
 		F10000000000000000000004 /* OnlineShareButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnlineShareButton.swift; sourceTree = "<group>"; };
 		F10000000000000000000006 /* ScanShareServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScanShareServiceTests.swift; sourceTree = "<group>"; };
+		F1000000000000000000004B /* CadMeasurementsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CadMeasurementsTests.swift; sourceTree = "<group>"; };
+		F10000000000000000000049 /* CadExportTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CadExportTests.swift; sourceTree = "<group>"; };
+		F10000000000000000000047 /* CadPointCloudTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CadPointCloudTests.swift; sourceTree = "<group>"; };
 		F1000000000000000000002D /* HouseCaptureRoomTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HouseCaptureRoomTests.swift; sourceTree = "<group>"; };
 		F1000000000000000000002B /* HouseCaptureMeshWriterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HouseCaptureMeshWriterTests.swift; sourceTree = "<group>"; };
 		F10000000000000000000029 /* HouseCaptureExportTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HouseCaptureExportTests.swift; sourceTree = "<group>"; };
@@ -274,6 +286,9 @@
 				B8D6A3F1C9E4057D2A6B8F3C /* SketchImageProcessorTests.swift */,
 				DAF2A85F7D7E839B808E7602 /* STLExporterTests.swift */,
 				F10000000000000000000006 /* ScanShareServiceTests.swift */,
+				F1000000000000000000004B /* CadMeasurementsTests.swift */,
+				F10000000000000000000049 /* CadExportTests.swift */,
+				F10000000000000000000047 /* CadPointCloudTests.swift */,
 				F1000000000000000000002D /* HouseCaptureRoomTests.swift */,
 				F1000000000000000000002B /* HouseCaptureMeshWriterTests.swift */,
 				F10000000000000000000029 /* HouseCaptureExportTests.swift */,
@@ -340,6 +355,9 @@
 				86C1D1E620A18A53EC63D7A0 /* PrintJobManager.swift */,
 				0948124D94F88A05132C8D1C /* PrintService.swift */,
 				F10000000000000000000002 /* ScanShareService.swift */,
+				F10000000000000000000045 /* CadMeasurements.swift */,
+				F10000000000000000000043 /* CadExport.swift */,
+				F10000000000000000000041 /* CadPointCloud.swift */,
 				F1000000000000000000000C /* BarometerRecorder.swift */,
 				F1000000000000000000000E /* HeadingRecorder.swift */,
 				F10000000000000000000025 /* HouseCaptureMeshWriter.swift */,
@@ -607,6 +625,9 @@
 				8D24E52EA9DBE0905CAD9F8B /* PrintJobManager.swift in Sources */,
 				4C5367025D965D1E2158BDC9 /* PrintService.swift in Sources */,
 				F10000000000000000000001 /* ScanShareService.swift in Sources */,
+				F10000000000000000000044 /* CadMeasurements.swift in Sources */,
+				F10000000000000000000042 /* CadExport.swift in Sources */,
+				F10000000000000000000040 /* CadPointCloud.swift in Sources */,
 				F1000000000000000000000B /* BarometerRecorder.swift in Sources */,
 				F1000000000000000000000D /* HeadingRecorder.swift in Sources */,
 				F10000000000000000000024 /* HouseCaptureMeshWriter.swift in Sources */,
@@ -663,6 +684,9 @@
 				F358299C9768C7B853CFBC26 /* PrintServiceTests.swift in Sources */,
 				7DE70F0DC44AE8C71A244F94 /* STLExporterTests.swift in Sources */,
 				F10000000000000000000005 /* ScanShareServiceTests.swift in Sources */,
+				F1000000000000000000004A /* CadMeasurementsTests.swift in Sources */,
+				F10000000000000000000048 /* CadExportTests.swift in Sources */,
+				F10000000000000000000046 /* CadPointCloudTests.swift in Sources */,
 				F1000000000000000000002C /* HouseCaptureRoomTests.swift in Sources */,
 				F1000000000000000000002A /* HouseCaptureMeshWriterTests.swift in Sources */,
 				F10000000000000000000028 /* HouseCaptureExportTests.swift in Sources */,
