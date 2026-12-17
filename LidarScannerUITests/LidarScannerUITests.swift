@@ -692,6 +692,7 @@ final class LidarScannerUITests: XCTestCase {
         app.buttons["photoPrintButton"].tap()
         XCTAssertTrue(app.buttons["takePhotoAndPrintButton"].waitForExistence(timeout: 5))
         app.buttons["takePhotoAndPrintButton"].tap()
+        printAllowNotificationsIfAsked()
         let uploading = app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'Uploading'")).firstMatch
         XCTAssertTrue(uploading.waitForExistence(timeout: 10), "the print never started uploading")
         let percent = app.staticTexts["printPercent"]
@@ -723,8 +724,13 @@ final class LidarScannerUITests: XCTestCase {
     private func printAllowNotificationsIfAsked() {
         let alert = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
         guard alert.waitForExistence(timeout: 2) else { return }
+        let buttons = alert.buttons
+        guard buttons.count >= 2 else {
+            if buttons.count == 1 { buttons.firstMatch.tap() }
+            return
+        }
         // "Don't Allow" comes first and "Allow" second, whatever the language.
-        alert.buttons.element(boundBy: 1).tap()
+        buttons.element(boundBy: 1).tap()
     }
 
     private func printPhoto(baseURL: String) throws {
