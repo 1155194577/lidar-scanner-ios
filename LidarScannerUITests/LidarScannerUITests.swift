@@ -566,15 +566,30 @@ final class LidarScannerUITests: XCTestCase {
         let snap = app.buttons["snapModelSide"]
         XCTAssertTrue(snap.waitForExistence(timeout: 30))
         if !snap.isHittable { app.swipeUp() }
+        waitUntilTappable(snap, message: "Snap the back was not tappable")
         snap.tap()
         let capture = app.buttons["captureModelSide"]
-        XCTAssertTrue(capture.waitForExistence(timeout: 5))
+        waitUntilTappable(capture, message: "Retake capture was not tappable")
         capture.tap()
-        let retakenResult = app.buttons.matching(identifier: "printResultButton").element(boundBy: 1)
-        XCTAssertTrue(retakenResult.waitForExistence(timeout: 30))
+
+        // Submitting closes the retake cover, then the result sheet; tapping the banner before
+        // both are gone lands on the dismissing sheet instead of the new print result.
+        let retakeClosed = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            !capture.exists && !app.navigationBars["STL Ready"].exists
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [retakeClosed], timeout: 30), .completed, "Retake did not close its sheets")
+
+        let results = app.buttons.matching(identifier: "printResultButton")
+        let retakenResult = results.element(boundBy: 1)
+        let retakeReady = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            results.count >= 2 && retakenResult.isHittable
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [retakeReady], timeout: 30), .completed, "The retake print result did not appear")
         retakenResult.tap()
+
+        XCTAssertTrue(app.navigationBars["STL Ready"].waitForExistence(timeout: 10), "The retake print result did not open")
         let scan = app.buttons["tryWalkAroundScan"]
-        XCTAssertTrue(scan.waitForExistence(timeout: 30))
+        XCTAssertTrue(retakeScrollUntilVisible(scan, in: app, timeout: 30), "The retake did not suggest a walk-around scan")
         let received = try lastStubRequest()
         let fields = received["fields"] as? [String] ?? []
         XCTAssertTrue(fields.contains("view_1_photo"))
@@ -1113,19 +1128,46 @@ final class LidarScannerUITests: XCTestCase {
         let share = app.buttons["Share STL"]
         waitUntilTappable(share, message: "Share STL was not tappable")
         share.tap()
+        let shareSheet = shareWaitForSheet(in: app, errorAlert: errorAlert, timeout: timeout)
+        guard shareSheet.exists else { return }
+        let inspection = shareWaitForInspection(in: shareSheet)
+        XCTAssertEqual(inspection.label, "Verify shared STL: \(filename)")
+    }
+
+    /// Waits for the system share sheet, or fails with the print error alert that replaced it.
+    private func shareWaitForSheet(in app: XCUIApplication, errorAlert: String, timeout: TimeInterval) -> XCUIElement {
         let shareSheet = app.otherElements["ActivityListView"]
         let alert = app.alerts[errorAlert]
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline, !shareSheet.exists, !alert.exists { _ = shareSheet.waitForExistence(timeout: 2) }
+        let ready = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            shareSheet.exists || alert.exists
+        }, object: nil)
+        _ = XCTWaiter.wait(for: [ready], timeout: timeout)
         if alert.exists {
             XCTFail("\(errorAlert): \(alert.staticTexts.allElementsBoundByIndex.map(\.label).joined(separator: " "))")
-            return
+        } else {
+            XCTAssertTrue(shareSheet.exists, "STL share sheet did not open within \(Int(timeout)) s")
         }
-        XCTAssertTrue(shareSheet.exists, "STL share sheet did not open within \(Int(timeout)) s")
+        return shareSheet
+    }
+
+    /// The inspection activity is added after the sheet opens, so wait for its label instead of querying once.
+    private func shareWaitForInspection(in shareSheet: XCUIElement, timeout: TimeInterval = 60) -> XCUIElement {
         let inspection = shareSheet.descendants(matching: .any)
             .matching(NSPredicate(format: "label BEGINSWITH %@", "Verify shared STL: ")).firstMatch
-        XCTAssertTrue(inspection.waitForExistence(timeout: 60), "Share sheet did not receive a readable STL: \(shareSheet.debugDescription)")
-        XCTAssertEqual(inspection.label, "Verify shared STL: \(filename)")
+        let appeared = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true"), object: inspection)
+        XCTAssertEqual(XCTWaiter.wait(for: [appeared], timeout: timeout), .completed,
+                       "Share sheet did not receive a readable STL: \(shareSheet.debugDescription)")
+        return inspection
+    }
+
+    /// A result List only builds visible rows, so keep swiping while waiting for one below the fold.
+    private func retakeScrollUntilVisible(_ element: XCUIElement, in app: XCUIApplication, timeout: TimeInterval) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        repeat {
+            if element.waitForExistence(timeout: min(5, max(deadline.timeIntervalSinceNow, 0))) { return true }
+            app.swipeUp()
+        } while Date() < deadline
+        return element.exists
     }
 
     private func attachScreenshot(_ app: XCUIApplication, name: String) {
