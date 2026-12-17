@@ -29,6 +29,7 @@ struct ScansListView: View {
     @State private var error: (title: String, message: String)?
     @State private var pendingExport: ExportRequest?
     @State private var pendingUpload: ScanFile?
+    @State private var uploadProgress = 0.0
     @State private var uploadedURL: UploadResult?
     @State private var stlFile: STLFile?
     @State private var pointCloudFile: PointCloudFile?
@@ -77,10 +78,14 @@ struct ScansListView: View {
                     .frame(maxWidth: .infinity)
                     .background(.regularMaterial)
             } else if let pendingUpload {
-                HStack {
-                    ProgressView("Uploading \(pendingUpload.name)…")
-                    Spacer()
-                    Button("Cancel") { self.pendingUpload = nil }
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        Text("Uploading \(pendingUpload.name)…")
+                        Spacer()
+                        Text("\(Int(uploadProgress * 100))%").monospacedDigit()
+                        Button("Cancel") { self.pendingUpload = nil }
+                    }
+                    ProgressView(value: uploadProgress)
                 }
                 .padding()
                 .background(.regularMaterial)
@@ -314,10 +319,13 @@ struct ScansListView: View {
 
     private func upload(_ scan: ScanFile) async {
         defer { if !Task.isCancelled { pendingUpload = nil } }
+        uploadProgress = 0
         do {
             let token = CloudflareStorageService.tokenAccount(for: storageBaseURL).flatMap(KeychainStore.read)
             let service = try CloudflareStorageService(baseURL: storageBaseURL, token: token)
-            let object = try await service.upload(scan.url, kind: scan.kind)
+            let object = try await service.upload(scan.url, kind: scan.kind) { fraction in
+                Task { @MainActor in uploadProgress = fraction }
+            }
             try Task.checkCancellation()
             do {
                 uploadedURL = UploadResult(url: try await service.downloadURL(for: object))
@@ -368,6 +376,7 @@ private struct ScanDetailView: View {
     @State private var previewURL: URL?
     @State private var pendingPlanExport: RoomPlanExportFormat?
     @State private var pendingUpload = false
+    @State private var uploadProgress = 0.0
     @State private var uploadedURL: UploadResult?
     @State private var shareURL: URL?
     @State private var showingPlanShare = false
@@ -489,9 +498,13 @@ private struct ScanDetailView: View {
                     .background(.regularMaterial)
                     .clipShape(RoundedRectangle(cornerRadius: 12))
             } else if pendingUpload {
-                HStack {
-                    ProgressView("Uploading\u{2026}")
-                    Button("Cancel") { pendingUpload = false }
+                VStack(spacing: 6) {
+                    HStack {
+                        Text("Uploading\u{2026}")
+                        Text("\(Int(uploadProgress * 100))%").monospacedDigit()
+                        Button("Cancel") { pendingUpload = false }
+                    }
+                    ProgressView(value: uploadProgress)
                 }
                 .padding()
                 .background(.regularMaterial)
@@ -560,10 +573,13 @@ private struct ScanDetailView: View {
         .task(id: pendingUpload) {
             guard pendingUpload else { return }
             defer { if !Task.isCancelled { pendingUpload = false } }
+            uploadProgress = 0
             do {
                 let token = CloudflareStorageService.tokenAccount(for: storageBaseURL).flatMap(KeychainStore.read)
                 let service = try CloudflareStorageService(baseURL: storageBaseURL, token: token)
-                let object = try await service.upload(scan.url, kind: scan.kind)
+                let object = try await service.upload(scan.url, kind: scan.kind) { fraction in
+                    Task { @MainActor in uploadProgress = fraction }
+                }
                 try Task.checkCancellation()
                 do {
                     uploadedURL = UploadResult(url: try await service.downloadURL(for: object))

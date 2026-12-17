@@ -81,15 +81,17 @@ struct CloudflareStorageService {
     }
 
     /// Uploads one file and remembers it; the caller asks for a download link with `downloadURL(for:)`.
+    /// `onProgress` receives the fraction of bytes sent, from a background queue.
     @discardableResult
-    func upload(_ file: URL, kind: ScanKind, id: UUID = UUID()) async throws -> UploadedObject {
+    func upload(_ file: URL, kind: ScanKind, id: UUID = UUID(),
+                onProgress: (@Sendable (Double) -> Void)? = nil) async throws -> UploadedObject {
         guard Self.extensions.contains(file.pathExtension.lowercased()) else { throw StorageError.unsupportedFile }
         let key = Self.objectKey(for: file, kind: kind, id: id)
         var request = URLRequest(url: try await signedURL(key: key, method: "PUT"))
         request.httpMethod = "PUT"
         let type = file.pathExtension.lowercased() == "zip" ? "application/zip" : "application/octet-stream"
         request.setValue(type, forHTTPHeaderField: "Content-Type")
-        let (_, response) = try await send(request, fromFile: file)
+        let (_, response) = try await send(request, fromFile: file, onProgress: onProgress)
         try Self.check(response, signing: false)
         // shortcut: a cancel between the PUT and this response can leave the object in R2 with no local
         // entry; add a bucket LIST route or a reconcile step when orphaned objects matter.
@@ -193,19 +195,33 @@ struct CloudflareStorageService {
         }
     }
 
-    private func send(_ request: URLRequest, fromFile file: URL? = nil) async throws -> (Data, URLResponse) {
-        let session = URLSession(configuration: configuration, delegate: NoRedirects(), delegateQueue: nil)
+    private func send(_ request: URLRequest, fromFile file: URL? = nil,
+                      onProgress: (@Sendable (Double) -> Void)? = nil) async throws -> (Data, URLResponse) {
+        let delegate = UploadDelegate(onProgress: onProgress)
+        let session = URLSession(configuration: configuration, delegate: delegate, delegateQueue: nil)
         defer { session.finishTasksAndInvalidate() }
         if let file {
-            return try await session.upload(for: request, fromFile: file, delegate: NoRedirects())
+            return try await session.upload(for: request, fromFile: file, delegate: delegate)
         }
-        return try await session.data(for: request, delegate: NoRedirects())
+        return try await session.data(for: request, delegate: delegate)
     }
 
-    private final class NoRedirects: NSObject, URLSessionTaskDelegate, Sendable {
+    private final class UploadDelegate: NSObject, URLSessionTaskDelegate, Sendable {
+        let onProgress: (@Sendable (Double) -> Void)?
+
+        init(onProgress: (@Sendable (Double) -> Void)?) {
+            self.onProgress = onProgress
+        }
+
         func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
                         newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
             completionHandler(nil)
+        }
+
+        func urlSession(_ session: URLSession, task: URLSessionTask, didSendBodyData bytesSent: Int64,
+                        totalBytesSent: Int64, totalBytesExpectedToSend: Int64) {
+            guard totalBytesExpectedToSend > 0 else { return }
+            onProgress?(min(1, Double(totalBytesSent) / Double(totalBytesExpectedToSend)))
         }
     }
 
