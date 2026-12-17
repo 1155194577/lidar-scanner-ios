@@ -1058,8 +1058,18 @@ final class LidarScannerUITests: XCTestCase {
         let skip = guide.buttons["guideSkipButton"]
         waitUntilTappable(skip, message: "Object Scan guide Skip was not tappable")
         skip.tap()
-        let closed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: guide)
-        XCTAssertEqual(XCTWaiter.wait(for: [closed], timeout: 15), .completed, "Object Scan guide did not close after Skip")
+        captureWaitForGuideToClose(in: app)
+    }
+
+    /// Skip swaps the guide for the capture screen. A predicate expectation over the guide's
+    /// navigation bar can keep re-reading the old accessibility snapshot on a loaded simulator,
+    /// so poll the live element to non-existence, then wait for the capture screen's top bar.
+    private func captureWaitForGuideToClose(in app: XCUIApplication) {
+        let guide = app.navigationBars["How to scan"]
+        XCTAssertTrue(guide.waitForNonExistence(timeout: 60),
+                      "Object Scan guide did not close after Skip: \(app.debugDescription)")
+        XCTAssertTrue(app.buttons["How to scan"].waitForExistence(timeout: 10),
+                      "Object Scan capture screen did not appear after Skip: \(app.debugDescription)")
     }
 
     private func waitUntilTappable(_ button: XCUIElement, message: String) {
