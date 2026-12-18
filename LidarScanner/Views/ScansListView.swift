@@ -386,6 +386,10 @@ private struct ScanDetailView: View {
     @State private var strippedRecording: TemporaryShareFile?
     @State private var pendingHouseCaptureExport = false
     @State private var houseCaptureSession: HouseCaptureSessionFile?
+    @State private var showingCadOptions = false
+    @State private var pendingCadExport: CadExport.Options?
+    @State private var cadProgress = 0.0
+    @State private var cadBundle: TemporaryShareFile?
     @State private var showingMarketingVideo = false
     @State private var confirmingDelete = false
     @State private var error: (title: String, message: String)?
@@ -445,6 +449,16 @@ private struct ScanDetailView: View {
                     .accessibilityIdentifier("exportImageButton")
                 }
             }
+            if scan.kind == .record || scan.kind == .room {
+                Section("CAD") {
+                    Button {
+                        showingCadOptions = true
+                    } label: {
+                        Label("Export for CAD", systemImage: "cube.transparent")
+                    }
+                    .accessibilityIdentifier("exportCADButton")
+                }
+            }
             if scan.kind != .record {
                 Section("Marketing") {
                     Button {
@@ -488,7 +502,7 @@ private struct ScanDetailView: View {
                 .accessibilityIdentifier("uploadToCloudflareButton")
             }
         }
-        .disabled(pendingPlanExport != nil || pendingTrainingExport || pendingUpload || pendingStrip || pendingHouseCaptureExport)
+        .disabled(pendingPlanExport != nil || pendingTrainingExport || pendingUpload || pendingStrip || pendingHouseCaptureExport || pendingCadExport != nil)
         .navigationTitle(scan.name)
         .navigationBarTitleDisplayMode(.inline)
         .overlay {
@@ -497,6 +511,18 @@ private struct ScanDetailView: View {
                     .padding()
                     .background(.regularMaterial)
                     .clipShape(RoundedRectangle(cornerRadius: 12))
+            } else if pendingCadExport != nil {
+                VStack(spacing: 6) {
+                    HStack {
+                        Text("Preparing CAD Bundle\u{2026}")
+                        Text("\(Int(cadProgress * 100))%").monospacedDigit()
+                        Button("Cancel") { pendingCadExport = nil }
+                    }
+                    ProgressView(value: cadProgress)
+                }
+                .padding()
+                .background(.regularMaterial)
+                .clipShape(RoundedRectangle(cornerRadius: 12))
             } else if pendingUpload {
                 VStack(spacing: 6) {
                     HStack {
@@ -570,6 +596,34 @@ private struct ScanDetailView: View {
                 }
             }
         }
+        .task(id: pendingCadExport) {
+            guard let options = pendingCadExport else { return }
+            defer { pendingCadExport = nil }
+            cadProgress = 0
+            do {
+                let directory = FileManager.default.temporaryDirectory
+                    .appendingPathComponent(UUID().uuidString, isDirectory: true)
+                let result = try await CadExport.bundle(
+                    fromRecording: scan.url,
+                    to: directory,
+                    options: options,
+                    roomStructure: roomStructureURL
+                ) { fraction in
+                    Task { @MainActor in cadProgress = fraction }
+                }
+                try Task.checkCancellation()
+                let zip = FileManager.default.temporaryDirectory
+                    .appendingPathComponent("\(UUID().uuidString).zip")
+                try RecordingZip.zip(directory: result.output, to: zip)
+                try? FileManager.default.removeItem(at: result.output)
+                try Task.checkCancellation()
+                cadBundle = TemporaryShareFile(url: zip)
+            } catch {
+                if !Task.isCancelled {
+                    self.error = ("Couldn't export CAD bundle", error.localizedDescription)
+                }
+            }
+        }
         .task(id: pendingUpload) {
             guard pendingUpload else { return }
             defer { if !Task.isCancelled { pendingUpload = false } }
@@ -610,6 +664,14 @@ private struct ScanDetailView: View {
         .sheet(item: $houseCaptureSession) { file in
             ActivityView(items: [file.url]) { houseCaptureSession = nil }
         }
+        .sheet(isPresented: $showingCadOptions) {
+            CadExportOptionsSheet { options in
+                pendingCadExport = options
+            }
+        }
+        .sheet(item: $cadBundle) { file in
+            ActivityView(items: [file.url]) { cadBundle = nil }
+        }
         .sheet(isPresented: $showingMarketingVideo) {
             MarketingVideoView(scan: scan)
         }
@@ -623,7 +685,7 @@ private struct ScanDetailView: View {
                 } label: {
                     Label("Delete", systemImage: "trash")
                 }
-                .disabled(pendingPlanExport != nil || pendingTrainingExport || pendingUpload || pendingStrip)
+                .disabled(pendingPlanExport != nil || pendingTrainingExport || pendingUpload || pendingStrip || pendingCadExport != nil)
                 .disabled(pendingPlanExport != nil || pendingTrainingExport || pendingHouseCaptureExport || pendingUpload)
                 .accessibilityIdentifier("deleteScanButton")
             }
@@ -657,6 +719,57 @@ private struct ScanDetailView: View {
             try? FileManager.default.removeItem(at: shareURL.deletingLastPathComponent())
         }
         shareURL = nil
+    }
+
+    /// Room mode saves its house-capture bundle beside the scan; CAD uses that room's structure.
+    private var roomStructureURL: URL? {
+        guard scan.kind == .room else { return nil }
+        let url = store.directory
+            .appendingPathComponent("HouseCapture", isDirectory: true)
+            .appendingPathComponent(scan.name, isDirectory: true)
+            .appendingPathComponent(HouseCaptureBundleFiles.roomFilename(0))
+        return FileManager.default.fileExists(atPath: url.path) ? url : nil
+    }
+}
+
+private struct CadExportOptionsSheet: View {
+    let onExport: (CadExport.Options) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var options = CadExport.Options()
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    Picker("Voxel size", selection: $options.voxelSizeCM) {
+                        ForEach([1, 2, 5], id: \.self) { size in
+                            Text("\(size) cm").tag(size)
+                        }
+                    }
+                } footer: {
+                    Text("For layout and estimation. Verify critical dimensions before fabrication.")
+                }
+                Section {
+                    Toggle("Include GPS location", isOn: $options.includeGPS)
+                } footer: {
+                    Text("A recording contains precise location history. Leaving this off keeps it out of the exported bundle.")
+                }
+            }
+            .navigationTitle("Export for CAD")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Export") {
+                        onExport(options)
+                        dismiss()
+                    }
+                }
+            }
+        }
+        .presentationDetents([.medium])
     }
 }
 
