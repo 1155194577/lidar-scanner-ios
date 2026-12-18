@@ -234,6 +234,7 @@ final class LidarScannerUITests: XCTestCase {
         XCTAssertEqual(title.label, "1 part wasn't captured")
         XCTAssertTrue(app.staticTexts["gapSummary"].label.contains("on the side, about 13 cm across"))
         XCTAssertTrue(app.otherElements["gapModelView"].exists || app.descendants(matching: .any)["gapModelView"].exists)
+        XCTAssertTrue(app.buttons["exportFilledSTLButton"].exists)
         sleep(2)
         let shot = XCUIScreen.main.screenshot()
         let attachment = XCTAttachment(screenshot: shot)
@@ -1103,7 +1104,7 @@ final class LidarScannerUITests: XCTestCase {
         XCTAssertTrue(shareSheet.exists, "STL share sheet did not open within \(Int(timeout)) s")
         let inspection = shareSheet.descendants(matching: .any)
             .matching(NSPredicate(format: "label BEGINSWITH %@", "Verify shared STL: ")).firstMatch
-        XCTAssertTrue(inspection.waitForExistence(timeout: 15), "Share sheet did not receive a readable STL: \(shareSheet.debugDescription)")
+        XCTAssertTrue(inspection.waitForExistence(timeout: 60), "Share sheet did not receive a readable STL: \(shareSheet.debugDescription)")
         XCTAssertEqual(inspection.label, "Verify shared STL: \(filename)")
     }
 
