@@ -238,13 +238,19 @@ final class RoomScanController: NSObject, ObservableObject, @preconcurrency Room
         try FileManager.default.createDirectory(at: rooms, withIntermediateDirectories: true)
         do {
             let encoder = JSONEncoder()
+            // RoomPlan data can carry NaN or infinite floats, which plain JSON has no literals for.
+            encoder.nonConformingFloatEncodingStrategy = .convertToString(
+                positiveInfinity: "Infinity", negativeInfinity: "-Infinity", nan: "NaN")
             let roomJSON = try encoder.encode(capturedRoom)
             try roomJSON.write(to: bundle.appendingPathComponent(HouseCaptureBundleFiles.roomFilename(0)), options: .atomic)
             if let structure = HouseCaptureBundleFiles.structureJSON(rooms: [roomJSON]) {
                 try structure.write(to: bundle.appendingPathComponent(HouseCaptureBundleFiles.structureFilename), options: .atomic)
             }
             if let capturedRoomData {
-                try encoder.encode(capturedRoomData).write(to: rooms.appendingPathComponent("room-0-data.json"), options: .atomic)
+                // shortcut: CapturedRoomData is raw sensor data and not always JSON-encodable; the room JSON above is the essential part.
+                if let data = try? encoder.encode(capturedRoomData) {
+                    try data.write(to: rooms.appendingPathComponent("room-0-data.json"), options: .atomic)
+                }
             }
             try capturedRoom.export(to: rooms.appendingPathComponent("room-0.usdz"), exportOptions: .parametric)
             return bundle

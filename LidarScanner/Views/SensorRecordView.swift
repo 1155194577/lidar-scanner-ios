@@ -130,7 +130,8 @@ private struct SensorRecordingCamera: UIViewRepresentable {
     func updateUIView(_ view: ARView, context: Context) {}
 
     static func dismantleUIView(_ view: ARView, coordinator: SensorRecordingSession) {
-        coordinator.cancel()
+        // Teardown happens mid SwiftUI update; mutating @Published state synchronously here re-enters the graph and trips the exclusivity checker.
+        Task { @MainActor in coordinator.cancel() }
     }
 }
 
@@ -483,7 +484,11 @@ final class SensorRecordingSession: NSObject, ObservableObject, ARSessionDelegat
         defer { device.unlockForConfiguration() }
         var locked = false
         if device.isExposureModeSupported(.custom) {
-            device.setExposureModeCustom(duration: device.exposureDuration, iso: device.iso, completionHandler: nil)
+            // The running ISO/exposure can sit outside the active format's range; AVCaptureDevice throws otherwise.
+            let format = device.activeFormat
+            let duration = min(max(device.exposureDuration, format.minExposureDuration), format.maxExposureDuration)
+            let iso = min(max(device.iso, format.minISO), format.maxISO)
+            device.setExposureModeCustom(duration: duration, iso: iso, completionHandler: nil)
             locked = true
         }
         if device.isWhiteBalanceModeSupported(.locked) {

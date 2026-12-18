@@ -23,6 +23,24 @@ final class LidarScannerUITests: XCTestCase {
         return app
     }
 
+    func testMarketingVideoExports() {
+        let app = launch(["-UITestSeedSampleScans"])
+        app.buttons["myScansLink"].tap()
+        let roomScan = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'scan-Room '")).firstMatch
+        XCTAssertTrue(roomScan.waitForExistence(timeout: 10))
+        roomScan.tap()
+        let marketing = app.buttons["marketingVideoButton"]
+        XCTAssertTrue(marketing.waitForExistence(timeout: 10))
+        marketing.tap()
+        XCTAssertTrue(app.navigationBars["Marketing Video"].waitForExistence(timeout: 30))
+        let export = app.buttons["exportMarketingVideoButton"]
+        for _ in 0..<6 where !export.exists { app.swipeUp() }
+        XCTAssertTrue(export.waitForExistence(timeout: 20))
+        export.tap()
+        // Share Video only appears once the render finished, so this fails if the app is killed mid-render.
+        XCTAssertTrue(app.buttons["Share Video"].waitForExistence(timeout: 180))
+    }
+
     func testHomeShowsBothScanModesAndLibrary() {
         let app = launch()
         XCTAssertTrue(app.navigationBars["LiDAR Scanner"].waitForExistence(timeout: 10))
@@ -343,7 +361,7 @@ final class LidarScannerUITests: XCTestCase {
         let appeared = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
             identified.exists || labelled.exists
         }, object: nil)
-        XCTAssertEqual(XCTWaiter.wait(for: [appeared], timeout: 60), .completed, "The STL save picker did not appear (menu open: \(app.buttons['Export as STL'].exists)): \(app.debugDescription)")
+        XCTAssertEqual(XCTWaiter.wait(for: [appeared], timeout: 60), .completed, "The STL save picker did not appear (menu open: \(app.buttons["Export as STL"].exists)): \(app.debugDescription)")
         let save = identified.exists ? identified : labelled
         if !save.isEnabled {
             // Any location cell gives the picker a writable destination; try them in order, bounded.

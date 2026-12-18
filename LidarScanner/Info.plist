@@ -31,12 +31,14 @@
 	</dict>
 	<key>NSCameraUsageDescription</key>
 	<string>The camera and LiDAR sensor are used to capture 3D scans of rooms and objects, and the front TrueDepth camera to scan your face for a printable bust.</string>
-	<key>NSPhotoLibraryAddUsageDescription</key>
-	<string>Marketing Video saves the exported video, and print results save their STL, to your photo library only when you tap Save to Photos.</string>
-	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Sensor Recording stamps each video frame with your GPS position so recordings can be matched to real-world locations.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Print sends scans to the print server you set in Settings, which can be on your local network.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Sensor Recording stamps each video frame with your GPS position so recordings can be matched to real-world locations.</string>
+	<key>NSMotionUsageDescription</key>
+	<string>Sensor Recording reads device motion, the barometer and the compass heading while you record.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Marketing Video saves the exported video, and print results save their STL, to your photo library only when you tap Save to Photos.</string>
 	<key>PrintBaseURL</key>
 	<string>$(PRINT_BASE_URL)</string>
 	<key>UIFileSharingEnabled</key>

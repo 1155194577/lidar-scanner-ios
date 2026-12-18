@@ -118,36 +118,39 @@ enum VideoRenderer {
 
         let colorSpace = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
         let context = CIContext(options: [.workingColorSpace: colorSpace, .outputColorSpace: colorSpace])
+        // The overlay is identical for every frame; drawing it once keeps hundreds of full-size images out of memory.
+        let overlay = TextOverlay.render(title: options.title, subtitle: options.subtitle,
+                                         position: options.titlePosition, watermark: options.watermark,
+                                         size: size)
 
         do {
             for frame in 0..<frames {
                 try Task.checkCancellation()
-                let t = frames > 1 ? Double(frame) / Double(frames - 1) : 0
-                let pose = options.template.pose(at: t, bounds: bounds, aspect: options.aspect)
-                configure(cameraNode, for: pose, bounds: bounds)
-
-                let snapshot = renderer.snapshot(atTime: Double(frame) / Double(fps), with: size,
-                                                antialiasingMode: .multisampling4X)
-                guard let frameImage = CIImage(image: snapshot) else { throw RenderError.cannotCreateWriter }
-                let overlay = TextOverlay.render(title: options.title, subtitle: options.subtitle,
-                                                position: options.titlePosition, watermark: options.watermark,
-                                                size: size)
-                let image = overlay.composited(over: fitted(frameImage, to: target))
-
-                guard let pool = adaptor.pixelBufferPool else { throw RenderError.cannotCreateWriter }
-                var buffer: CVPixelBuffer?
-                guard CVPixelBufferPoolCreatePixelBuffer(nil, pool, &buffer) == kCVReturnSuccess, let buffer else {
-                    throw RenderError.cannotCreateWriter
-                }
-                context.render(image, to: buffer, bounds: target, colorSpace: colorSpace)
-
                 while !input.isReadyForMoreMediaData {
                     try Task.checkCancellation()
                     if writer.status == .failed { throw writerError(writer) }
                     try await Task.sleep(for: .milliseconds(5))
                 }
+                let t = frames > 1 ? Double(frame) / Double(frames - 1) : 0
+                let pose = options.template.pose(at: t, bounds: bounds, aspect: options.aspect)
+                configure(cameraNode, for: pose, bounds: bounds)
                 let time = CMTime(value: CMTimeValue(frame), timescale: CMTimeScale(fps))
-                guard adaptor.append(buffer, withPresentationTime: time) else { throw writerError(writer) }
+
+                // Without a pool per frame the snapshots pile up until iOS kills the app for memory.
+                try autoreleasepool {
+                    let snapshot = renderer.snapshot(atTime: Double(frame) / Double(fps), with: size,
+                                                     antialiasingMode: .multisampling4X)
+                    guard let frameImage = CIImage(image: snapshot) else { throw RenderError.cannotCreateWriter }
+                    let image = overlay.composited(over: fitted(frameImage, to: target))
+
+                    guard let pool = adaptor.pixelBufferPool else { throw RenderError.cannotCreateWriter }
+                    var buffer: CVPixelBuffer?
+                    guard CVPixelBufferPoolCreatePixelBuffer(nil, pool, &buffer) == kCVReturnSuccess, let buffer else {
+                        throw RenderError.cannotCreateWriter
+                    }
+                    context.render(image, to: buffer, bounds: target, colorSpace: colorSpace)
+                    guard adaptor.append(buffer, withPresentationTime: time) else { throw writerError(writer) }
+                }
                 onProgress(Double(frame + 1) / Double(frames))
             }
             input.markAsFinished()
