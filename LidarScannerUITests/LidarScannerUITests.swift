@@ -23,7 +23,9 @@ final class LidarScannerUITests: XCTestCase {
         return app
     }
 
-    func testMarketingVideoExports() {
+    func testMarketingVideoExports() throws {
+        // Software rendering in the simulator needs minutes for a full-size video; VideoRendererTests covers the render there.
+        try XCTSkipIf(ProcessInfo.processInfo.environment["SIMULATOR_DEVICE_NAME"] != nil)
         let app = launch(["-UITestSeedSampleScans"])
         app.buttons["myScansLink"].tap()
         let roomScan = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'scan-Room '")).firstMatch
@@ -102,10 +104,14 @@ final class LidarScannerUITests: XCTestCase {
 
     /// Scrolls the Home list until the row is hittable, retrying a bounded number of times.
     private func homeScrollTo(_ element: XCUIElement, in app: XCUIApplication, maxSwipes: Int = 8) {
-        guard element.waitForExistence(timeout: 5) else { return }
         var swipes = 0
-        while !element.isHittable && swipes < maxSwipes {
-            app.swipeUp()
+        // Lazy list rows below the fold don't exist yet, so keep scrolling until the row is real and hittable.
+        while !(element.exists && element.isHittable) && swipes < maxSwipes {
+            if app.collectionViews.firstMatch.exists {
+                app.collectionViews.firstMatch.swipeUp()
+            } else {
+                app.swipeUp()
+            }
             swipes += 1
         }
     }
