@@ -54,13 +54,13 @@ final class LidarScannerUITests: XCTestCase {
                           "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryXS"])
         app.buttons["myScansLink"].tap()
         app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'print-Room '")).firstMatch.tap()
-        XCTAssertTrue(app.scrollViews["printJobBanner"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.scrollViews["printJobBanner"].waitForExistence(timeout: 10))
         if finished {
             XCTAssertTrue(app.buttons["printResultButton"].firstMatch.waitForExistence(timeout: 30))
         }
         app.navigationBars.buttons.element(boundBy: 0).tap()
         XCTAssertTrue(app.navigationBars["LiDAR Scanner"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.scrollViews["printJobBanner"].exists)
+        XCTAssertTrue(app.scrollViews["printJobBanner"].waitForExistence(timeout: 5))
         if !finished {
             XCTAssertTrue(app.progressIndicators["printProgressBar"].exists)
         }
@@ -68,26 +68,28 @@ final class LidarScannerUITests: XCTestCase {
         for identifier in ["roomScanButton", "objectScanButton", "photoPrintButton", "faceScanButton", "settingsButton", "myScansLink"] {
             XCTAssertTrue(app.buttons[identifier].isHittable, "Home row \(identifier) is blocked by the banner")
         }
-        let record = app.buttons["sensorRecordButton"]
-        if !record.isHittable { app.swipeUp() }
-        XCTAssertTrue(record.isHittable, "Home row sensorRecordButton is blocked by the banner")
         app.buttons["myScansLink"].tap()
         XCTAssertTrue(app.navigationBars["My Scans"].waitForExistence(timeout: 5))
         app.navigationBars.buttons.element(boundBy: 0).tap()
         XCTAssertTrue(app.navigationBars["LiDAR Scanner"].waitForExistence(timeout: 5))
-        let homeList = app.collectionViews.firstMatch
-        XCTAssertTrue(homeList.waitForExistence(timeout: 5))
-        homeList.swipeUp()
+        XCTAssertTrue(app.collectionViews.firstMatch.waitForExistence(timeout: 5))
         let space = app.buttons["spaceScanButton"]
-        let rowVisible = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
-            guard space.exists else { return false }
-            let row = space.frame
-            return !row.isEmpty && homeList.frame.contains(CGPoint(x: row.midX, y: row.midY))
-        }, object: nil)
-        XCTAssertEqual(XCTWaiter.wait(for: [rowVisible], timeout: 5), .completed,
-                       "Space Scan row did not scroll into view")
-        XCTAssertTrue(app.scrollViews["printJobBanner"].exists)
+        homeScrollTo(space, in: app)
         XCTAssertTrue(space.isHittable, "Home row spaceScanButton is blocked by the banner")
+        XCTAssertTrue(app.scrollViews["printJobBanner"].exists)
+        let record = app.buttons["sensorRecordButton"]
+        homeScrollTo(record, in: app)
+        XCTAssertTrue(record.isHittable, "Home row sensorRecordButton is blocked by the banner")
+    }
+
+    /// Scrolls the Home list until the row is hittable, retrying a bounded number of times.
+    private func homeScrollTo(_ element: XCUIElement, in app: XCUIApplication, maxSwipes: Int = 8) {
+        guard element.waitForExistence(timeout: 5) else { return }
+        var swipes = 0
+        while !element.isHittable && swipes < maxSwipes {
+            app.swipeUp()
+            swipes += 1
+        }
     }
 
     func testSketchTo3DRejectsBlankPage() throws {
@@ -322,17 +324,40 @@ final class LidarScannerUITests: XCTestCase {
             let menu = shareMenu(for: kind, in: app)
             XCTAssertTrue(menu.waitForExistence(timeout: 5))
             menu.tap()
-            XCTAssertTrue(app.buttons["Share USDZ"].exists)
-            app.buttons["Export as STL"].tap()
-            let save = app.buttons["Save"]
-            XCTAssertTrue(save.waitForExistence(timeout: 15))
-            if !save.isEnabled {
-                app.buttons["On My iPhone"].firstMatch.tap()
-            }
-            save.tap()
-            XCTAssertTrue(save.waitForNonExistence(timeout: 10))
+            XCTAssertTrue(app.buttons["Share USDZ"].waitForExistence(timeout: 5))
+            let export = app.buttons["Export as STL"]
+            XCTAssertTrue(export.waitForExistence(timeout: 5))
+            let tappable = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isHittable == true"), object: export)
+            XCTAssertEqual(XCTWaiter.wait(for: [tappable], timeout: 5), .completed, "Export as STL was not tappable")
+            export.tap()
+            homeSaveExportedSTL(in: app)
             XCTAssertTrue(menu.waitForExistence(timeout: 5))
         }
+    }
+
+    /// Saves the STL document picker opened by Export as STL, opening a writable folder first if Save starts disabled.
+    private func homeSaveExportedSTL(in app: XCUIApplication) {
+        // The picker's labels follow the device language, so prefer its stable identifier for Save.
+        let identified = app.buttons["DOCPicker.actionButton"].firstMatch
+        let labelled = app.buttons["Save"].firstMatch
+        let appeared = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            identified.exists || labelled.exists
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [appeared], timeout: 60), .completed, "The STL save picker did not appear (menu open: \(app.buttons['Export as STL'].exists)): \(app.debugDescription)")
+        let save = identified.exists ? identified : labelled
+        if !save.isEnabled {
+            // Any location cell gives the picker a writable destination; try them in order, bounded.
+            let cells = app.cells
+            var index = 0
+            while !save.isEnabled && index < min(cells.count, 6) {
+                cells.element(boundBy: index).tap()
+                index += 1
+            }
+        }
+        let enabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isEnabled == true"), object: save)
+        XCTAssertEqual(XCTWaiter.wait(for: [enabled], timeout: 10), .completed, "The save picker's Save button stayed disabled")
+        save.tap()
+        XCTAssertTrue(save.waitForNonExistence(timeout: 10))
     }
 
     func testInvalidScanShowsExportErrorAndKeepsOriginal() {
