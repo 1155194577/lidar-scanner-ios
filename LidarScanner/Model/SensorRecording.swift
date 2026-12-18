@@ -155,6 +155,30 @@ struct IMUSample: Codable, Equatable {
     var quaternion: [Float]
 }
 
+/// One barometer reading, written as a line of `barometer.jsonl`.
+struct BarometricSample: Codable, Equatable {
+    /// CMAltitudeData timestamp on the uptime clock, like IMUSample.
+    var timestamp: Double
+    var unixTime: Double
+    /// Atmospheric pressure in kilopascals.
+    var pressureKPa: Double
+    /// Height change in metres since the updates started.
+    var relativeAltitudeM: Double
+}
+
+/// One compass reading, written as a line of `heading.jsonl`.
+struct HeadingSample: Codable, Equatable {
+    /// CLHeading timestamp on the uptime clock.
+    var timestamp: Double
+    var unixTime: Double
+    /// Degrees clockwise from true north; negative when unavailable.
+    var trueHeading: Double
+    /// Degrees clockwise from magnetic north.
+    var magneticHeading: Double
+    /// Degrees of possible error; negative when invalid.
+    var accuracy: Double
+}
+
 /// Written when the recording stops, describing the whole bundle.
 struct RecordingSummary: Codable {
     var formatVersion: Int? = nil
@@ -270,6 +294,8 @@ final class RecordingBundleWriter {
     private var metadataFile: FileHandle?
     private var gpsFile: FileHandle?
     private var imuFile: FileHandle?
+    private var barometerFile: FileHandle?
+    private var headingFile: FileHandle?
     private var depthWriter: DepthRecordingWriter?
     private var smoothedDepthWriter: DepthRecordingWriter?
     private var writtenImages = 0
@@ -288,6 +314,8 @@ final class RecordingBundleWriter {
         metadataFile = try openRecordingFile(at: metadataURL)
         gpsFile = try openRecordingFile(at: directory.appendingPathComponent("gps.jsonl"))
         imuFile = try openRecordingFile(at: directory.appendingPathComponent("imu.jsonl"))
+        barometerFile = try openRecordingFile(at: directory.appendingPathComponent("barometer.jsonl"))
+        headingFile = try openRecordingFile(at: directory.appendingPathComponent("heading.jsonl"))
     }
 
     /// Encodes the frame's JPEG and appends the depth frames, then writes one metadata line.
@@ -350,6 +378,26 @@ final class RecordingBundleWriter {
         }
     }
 
+    func writeBarometer(_ sample: BarometricSample) {
+        guard firstError == nil else { return }
+        do {
+            guard let barometerFile else { throw RecordingFileError.missingOutput("barometer.jsonl") }
+            try writeLine(sample, to: barometerFile)
+        } catch {
+            firstError = error
+        }
+    }
+
+    func writeHeading(_ sample: HeadingSample) {
+        guard firstError == nil else { return }
+        do {
+            guard let headingFile else { throw RecordingFileError.missingOutput("heading.jsonl") }
+            try writeLine(sample, to: headingFile)
+        } catch {
+            firstError = error
+        }
+    }
+
     func writeLocations(_ locations: [SensorLocation], in window: ClosedRange<Double>) {
         guard firstError == nil else { return }
         do {
@@ -385,6 +433,10 @@ final class RecordingBundleWriter {
         gpsFile = nil
         try imuFile?.close()
         imuFile = nil
+        try barometerFile?.close()
+        barometerFile = nil
+        try headingFile?.close()
+        headingFile = nil
 
         var summary = baseSummary
         summary.formatVersion = 2
@@ -413,6 +465,10 @@ final class RecordingBundleWriter {
         gpsFile = nil
         try? imuFile?.close()
         imuFile = nil
+        try? barometerFile?.close()
+        barometerFile = nil
+        try? headingFile?.close()
+        headingFile = nil
     }
 
     private static func writeJPEG(_ buffer: CVPixelBuffer, to directory: URL, index: Int) throws {

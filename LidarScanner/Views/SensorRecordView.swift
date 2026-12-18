@@ -163,6 +163,9 @@ final class SensorRecordingSession: NSObject, ObservableObject, ARSessionDelegat
     private let frameSlots = DispatchSemaphore(value: 8)
     private let gpsSlots = DispatchSemaphore(value: 8)
     private let imuSlots = DispatchSemaphore(value: 16)
+    private let auxSlots = DispatchSemaphore(value: 8)
+    private let barometer = BarometerRecorder()
+    private let heading = HeadingRecorder()
     private var droppedCaptureFrames = 0
     private var startTime: Double?
     private var startUnixTime = 0.0
@@ -220,6 +223,7 @@ final class SensorRecordingSession: NSObject, ObservableObject, ARSessionDelegat
         captureDevice = ARWorldTrackingConfiguration.configurableCaptureDeviceForPrimaryCamera
         exposureLocked = captureDevice.map(lockCamera) ?? false
         startMotionUpdates()
+        startAuxiliarySensors()
     }
 
     func stop() {
@@ -321,6 +325,10 @@ final class SensorRecordingSession: NSObject, ObservableObject, ARSessionDelegat
     private func stopCapture() {
         locationRecorder.stop()
         motion.stopDeviceMotionUpdates()
+        barometer.stop()
+        barometer.onSample = nil
+        heading.stop()
+        heading.onSample = nil
         if observesDeviceOrientation {
             UIDevice.current.endGeneratingDeviceOrientationNotifications()
             observesDeviceOrientation = false
@@ -504,6 +512,32 @@ final class SensorRecordingSession: NSObject, ObservableObject, ARSessionDelegat
                 defer { imuSlots.signal() }
                 writer?.writeIMU(sample)
             }
+        }
+    }
+
+    private func startAuxiliarySensors() {
+        let writer = bundleWriter
+        let ioQueue = self.ioQueue
+        let auxSlots = self.auxSlots
+        if barometer.isAvailable {
+            barometer.onSample = { sample in
+                guard auxSlots.wait(timeout: .now()) == .success else { return }
+                ioQueue.async {
+                    defer { auxSlots.signal() }
+                    writer?.writeBarometer(sample)
+                }
+            }
+            barometer.start()
+        }
+        if heading.isAvailable {
+            heading.onSample = { sample in
+                guard auxSlots.wait(timeout: .now()) == .success else { return }
+                ioQueue.async {
+                    defer { auxSlots.signal() }
+                    writer?.writeHeading(sample)
+                }
+            }
+            heading.start()
         }
     }
 
