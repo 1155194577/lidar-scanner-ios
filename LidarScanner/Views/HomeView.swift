@@ -2,9 +2,11 @@ import SwiftUI
 
 struct HomeView: View {
     @EnvironmentObject private var store: ScanStore
+    @EnvironmentObject private var featureStore: FeatureStore
     @State private var activeMode: ScanKind?
     @State private var showsObjectDistance = false
     @State private var showsSettings = false
+    @State private var marketplaceTab: FeatureMarketplaceView.Tab?
 
     var body: some View {
         GeometryReader { geometry in
@@ -15,40 +17,6 @@ struct HomeView: View {
     private func home(compact: Bool) -> some View {
         NavigationStack {
             List {
-                Section {
-                    ModeRow(
-                        systemImage: ScanKind.room.systemImage,
-                        title: "Room Scan",
-                        subtitle: "Walls, doors, windows and furniture as a 3D floor model (RoomPlan).",
-                        identifier: "roomScanButton", compact: compact
-                    ) { activeMode = .room }
-                    ModeRow(
-                        systemImage: ScanKind.object.systemImage,
-                        title: "Object Scan",
-                        subtitle: "A textured, photoreal 3D model of an object you walk around (Object Capture).",
-                        identifier: "objectScanButton", compact: compact
-                    ) { activeMode = .object }
-                    ModeRow(
-                        systemImage: "camera.viewfinder",
-                        title: "Photo Print",
-                        subtitle: "One photo plus the object's LiDAR-measured height, turned into a printable STL.",
-                        identifier: "photoPrintButton", compact: compact
-                    ) { activeMode = .photo }
-                    ModeRow(
-                        systemImage: ScanKind.face.systemImage,
-                        title: "Face Scan",
-                        subtitle: "Your face from the front TrueDepth camera, made into a printable bust STL.",
-                        identifier: "faceScanButton", compact: compact
-                    ) { activeMode = .face }
-                } header: {
-                    Text("New Scan")
-                } footer: {
-                    if !DeviceSupport.hasLiDAR {
-                        Text("This device has no LiDAR sensor. Scanning needs an iPhone or iPad Pro with LiDAR.")
-                            .accessibilityIdentifier("noLidarFooter")
-                    }
-                }
-
                 Section("Library") {
                     NavigationLink {
                         ScansListView()
@@ -64,36 +32,91 @@ struct HomeView: View {
                 }
 
                 Section {
-                    ModeRow(
-                        systemImage: ScanKind.space.systemImage,
-                        title: "Space Scan",
-                        subtitle: "Walk slowly around a room or area and rebuild it as a textured 3D model you can view, share and print from.",
-                        identifier: "spaceScanButton", compact: compact
-                    ) { activeMode = .space }
-                    ModeRow(
-                        systemImage: ScanKind.sketch.systemImage,
-                        title: "Sketch to 3D",
-                        subtitle: "Photograph a drawing on paper and the ink becomes a printable 3D model. No LiDAR needed.",
-                        identifier: "sketchButton", compact: compact
-                    ) { activeMode = .sketch }
-                    ModeRow(
-                        systemImage: ScanKind.record.systemImage,
-                        title: "Sensor Recording",
-                        subtitle: "Record full-resolution frames with timestamps, GPS, camera pose, IMU and LiDAR depth, saved as one bundle.",
-                        identifier: "sensorRecordButton", compact: compact
-                    ) { activeMode = .record }
-                    ModeRow(
-                        systemImage: "viewfinder",
-                        title: "Object Distance",
-                        subtitle: "See live LiDAR depth and measure the distance to people, cats and dogs.",
-                        identifier: "objectDistanceButton", compact: compact
-                    ) { showsObjectDistance = true }
+                    if featureStore.homeTools.isEmpty {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("No tools added yet")
+                                .font(.headline)
+                            Text("Open the Feature Marketplace to pick the scanning, printing, or sensor tools you need.")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                            Button("Browse Feature Marketplace") {
+                                marketplaceTab = .browse
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .padding(.top, 4)
+                            .accessibilityIdentifier("emptyHomeMarketplaceButton")
+                        }
+                        .padding(.vertical, 6)
+                    } else {
+                        ForEach(featureStore.homeTools) { module in
+                            ModeRow(
+                                systemImage: module.systemImage,
+                                title: module.title,
+                                subtitle: module.subtitle,
+                                identifier: module.homeAccessibilityIdentifier ?? "feature-\(module.rawValue)",
+                                compact: compact
+                            ) {
+                                launch(module)
+                            }
+                        }
+                    }
+                } header: {
+                    HStack {
+                        Text("Tools")
+                        Spacer()
+                        Button("Customize") {
+                            marketplaceTab = .myUI
+                        }
+                        .font(.subheadline)
+                        .textCase(nil)
+                        .accessibilityIdentifier("customizeToolsButton")
+                    }
+                } footer: {
+                    if !DeviceSupport.hasLiDAR {
+                        Text("This device has no LiDAR sensor. Scanning needs an iPhone or iPad Pro with LiDAR.")
+                            .accessibilityIdentifier("noLidarFooter")
+                    }
+                }
+
+                Section {
+                    Button {
+                        marketplaceTab = .browse
+                    } label: {
+                        HStack(spacing: 16) {
+                            Image(systemName: "square.grid.2x2")
+                                .font(.title2)
+                                .foregroundStyle(.tint)
+                                .frame(width: 44)
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text("Feature Marketplace")
+                                    .font(.headline)
+                                    .foregroundStyle(.primary)
+                                Text("Add, remove, or reorder tools (\(featureStore.enabledModules.count) of \(FeatureModule.allCases.count) enabled)")
+                                    .font(.subheadline)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Image(systemName: "chevron.right")
+                                .foregroundStyle(.tertiary)
+                        }
+                        .padding(.vertical, compact ? 2 : 4)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("featureMarketplaceButton")
                 }
             }
             .navigationTitle("LiDAR Scanner")
             .navigationBarTitleDisplayMode(compact ? .inline : .large)
             .toolbar {
-                ToolbarItem(placement: .primaryAction) {
+                ToolbarItemGroup(placement: .primaryAction) {
+                    Button {
+                        marketplaceTab = .browse
+                    } label: {
+                        Label("Marketplace", systemImage: "square.grid.2x2")
+                    }
+                    .accessibilityIdentifier("marketplaceToolbarButton")
+
                     Button {
                         showsSettings = true
                     } label: {
@@ -103,8 +126,12 @@ struct HomeView: View {
                 }
             }
         }
-        .printJobBanner(visible: activeMode == nil && !showsObjectDistance && !showsSettings)
+        .printJobBanner(visible: activeMode == nil && !showsObjectDistance && !showsSettings && marketplaceTab == nil)
         .sheet(isPresented: $showsSettings) { SettingsView().printJobBanner() }
+        .sheet(item: $marketplaceTab) { tab in
+            FeatureMarketplaceView(initialTab: tab)
+                .printJobBanner()
+        }
         .fullScreenCover(item: $activeMode, onDismiss: store.reload) { kind in
             ScanModeView(kind: kind)
                 .printJobBanner()
@@ -118,6 +145,21 @@ struct HomeView: View {
                 }
             }
             .printJobBanner()
+        }
+    }
+
+    private func launch(_ module: FeatureModule) {
+        switch module {
+        case .roomScan: activeMode = .room
+        case .objectScan: activeMode = .object
+        case .photoPrint: activeMode = .photo
+        case .faceScan: activeMode = .face
+        case .spaceScan: activeMode = .space
+        case .sketchTo3D: activeMode = .sketch
+        case .sensorRecording: activeMode = .record
+        case .objectDistance: showsObjectDistance = true
+        case .print3D, .offlinePhotoPrint, .marketingVideo, .cadExport, .trainingExport, .cloudShare:
+            break
         }
     }
 }

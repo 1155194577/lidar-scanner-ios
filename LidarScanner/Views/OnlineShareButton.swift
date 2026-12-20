@@ -4,12 +4,19 @@ import UIKit
 struct OnlineShareButton: View {
     let files: [URL]
     var optionalSTL: URL? = nil
+    @EnvironmentObject private var featureStore: FeatureStore
     @AppStorage(ScanShareService.baseURLKey) private var baseURL = ScanShareService.defaultBaseURL
     @State private var uploading = false
     @State private var link: Link?
     @State private var error: String?
 
     var body: some View {
+        if featureStore.isEnabled(.cloudShare) {
+            shareButton
+        }
+    }
+
+    private var shareButton: some View {
         Button {
             uploading = true
         } label: {
