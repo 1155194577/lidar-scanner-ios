@@ -1,22 +1,52 @@
-# LiDAR Scanner for iOS
+<p align="center">
+  <img src="LidarScanner/Assets.xcassets/AppIcon.appiconset/AppIcon.png" width="72" height="72" alt="">
+</p>
+<h1 align="center">LiDAR Scanner for iOS</h1>
+<p align="center">Scan rooms and objects with your iPhone or iPad and turn captures into 3D models, training datasets, or printable files.</p>
+<p align="center">
+  <a href="project.yml"><img src="https://img.shields.io/badge/iOS-17%2B-087F8C" alt="iOS 17 or later"></a>
+  <a href="project.yml"><img src="https://img.shields.io/badge/Swift-5%20language%20mode-F05138" alt="Swift 5 language mode"></a>
+  <a href="https://github.com/1155194577/lidar-scanner-ios/actions/workflows/ci.yml"><img src="https://github.com/1155194577/lidar-scanner-ios/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI status on main"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-2D7A4C" alt="MIT license"></a>
+</p>
+<p align="center">
+  <img src="docs/capture-workflow.svg" width="860" alt="Capture a room, object, or sensor session; preview models and recordings in My Scans; then export for training or CAD, print an STL, or share a web link or video.">
+</p>
+<p align="center">
+  <a href="#quickstart">Quickstart</a> · <a href="#features">Features</a> · <a href="#try-it-in-a-browser">Browser demo</a> · <a href="#testing">Testing</a>
+</p>
 
-An iPhone app that uses the camera and LiDAR sensor for 3D scanning, recording and live measurements.
+## Quickstart
 
-**At a glance**
+On a Mac with **Xcode 16 or later**, open the checked-in project (no XcodeGen needed):
 
-- Raw sensor bundles with full per-frame metadata (full-resolution JPEGs, LiDAR depth, camera pose, feature points, IMU, GPS and timing), plus training-dataset exports for nerfstudio, Brush, LichtFeld Studio and COLMAP. See [Sensor Recording](#sensor-recording).
-- Point-cloud export to PLY (binary or ASCII), LAS or E57, keeping ARKit surface classes where available.
-- STL export and a print pipeline that runs on a print server or entirely on the phone, with PDF and PNG model sheets. See [Printing a scan](#printing-a-scan).
-- On-device TripoSR for Offline Photo Print and Sketch to 3D, with no internet needed after the one-time model download. See [Offline Photo Print](#offline-photo-print).
-- Cloudflare sharing and storage: uploads to a private R2 bucket with signed download links.
-- Marketing Video: templated camera moves, optional title and watermark, exported as 9:16, 1:1 or 16:9 MP4. See [Marketing Video](#marketing-video).
+```sh
+git clone https://github.com/1155194577/lidar-scanner-ios.git
+cd lidar-scanner-ios
+open LidarScanner.xcodeproj
+```
 
-| Mode | Framework | Output |
-| --- | --- | --- |
-| **Room Scan** | [RoomPlan](https://developer.apple.com/documentation/roomplan) | A parametric 3D model of a room: walls, doors, windows and furniture. |
-| **Object Scan** | [Object Capture](https://developer.apple.com/documentation/realitykit/objectcapturesession) + on-device `PhotogrammetrySession` | A textured, photoreal 3D model of an object you walk around. |
-| **Sensor Recording** | [ARKit](https://developer.apple.com/documentation/arkit) + [AVFoundation](https://developer.apple.com/documentation/avfoundation) + [Core Motion](https://developer.apple.com/documentation/coremotion) + Core Location | A raw sensor bundle: full-resolution frames, LiDAR depth, camera pose, feature points and GPS per frame. |
-| **Object Distance** | ARKit + [Vision](https://developer.apple.com/documentation/vision) | A live camera view with LiDAR depth points and distance labels for people, cats and dogs. |
+1. In **Signing & Capabilities**, select your Apple ID's Personal Team and set a unique bundle identifier.
+2. Select your connected device and press **Run** (⌘R). Enable Developer Mode if prompted; see the [full signing steps](#install-on-your-iphone-with-a-free-apple-id) if needed.
+3. Tap **Room Scan**, walk around the room, then choose **Done → Save Scan**. The model appears in **My Scans**.
+
+**Device requirements:** iOS/iPadOS 17+ and a LiDAR-equipped iPhone (iPhone 12 Pro/Pro Max or newer Pro model) or iPad Pro for depth capture. Object Scan also requires A14 or newer and Apple's Object Capture support; Space Scan needs iOS 18+. The simulator can run the app but cannot capture LiDAR.
+
+## Features
+
+| Feature | What it does |
+| --- | --- |
+| **Room Scan** | [RoomPlan](https://developer.apple.com/documentation/roomplan) captures parametric walls, doors, windows, and furniture in a USDZ model. |
+| **Object Scan** | [Object Capture](https://developer.apple.com/documentation/realitykit/objectcapturesession) guides a walk around an object and reconstructs a textured USDZ on-device. |
+| **Sensor Recording** | Saves full-resolution JPEGs, LiDAR depth, camera poses and intrinsics, feature points, IMU samples, and optional GPS in a [recording ZIP](#sensor-recording). |
+| **Export for Training** | Writes upright images, camera transforms, and sparse points when available for nerfstudio or Brush. The source includes a [COLMAP text-model converter](LidarScanner/Model/ColmapExport.swift). |
+| **Export for CAD** | Bundles a recording's metric, Z-up PLY point cloud, photos, and calibrated camera poses for CAD workflows. |
+| **ScanMemory** | The [SubQ scripts](subq/README.md) compute ground truth from a recording and optionally send stripped metadata for long-context Q&A. |
+| **3D Print & Offline Photo Print** | [Send a scan or photo to a print server](#printing-a-scan) to get an STL, or [build a photo-derived STL on-device](#offline-photo-print) after downloading the TripoSR models. |
+| **Marketing Video** | Render [orbit or dolly clips](#marketing-video) on-device as MP4s with optional titles and a watermark. |
+| **Cloudflare Share** | Publish a [browser-viewable 3D link](#cloudflare-sharing-and-storage), or use a separate private R2 storage bucket with expiring download links. |
+
+## My Scans and file exports
 
 Scans are saved as USDZ files under **My Scans**, where you can view them in 3D / AR (Quick Look), share them, print them, upload them to Cloudflare Storage, or delete them. They also appear in the Files app under *On My iPhone > LiDAR Scanner > Scans*.
 
@@ -26,11 +56,13 @@ For point clouds, open a scan's share menu in **My Scans**, select **Export Poin
 
 Delete a scan in **My Scans** by swiping its row left, choosing **Delete** in the row's menu, or tapping the delete button on the scan's detail screen; deleting a scan also removes its captured LiDAR points, saved STL, and G-code.
 
+## Cloudflare sharing and storage
+
+**Share Online** publishes a browser viewer link that anyone with the URL can open without an account. Configure the upload token under **Settings → Online Sharing**; see the [share Worker setup](cloudflare/share-worker/README.md) to use your own deployment. Deleting a local scan does not remove its hosted copy.
+
 **Cloudflare Storage:** from **My Scans** or a scan's detail screen, **Upload to Cloudflare** sends any scan or recording (USDZ, STL or the recording ZIP) to your private R2 bucket through the storage Worker, and the app returns a signed download link that is valid for 7 days. The **Cloudflare Uploads** screen (the icloud button in the **My Scans** toolbar) lists what this app uploaded, can fetch a fresh download link for an object, and can delete objects from the bucket; deleting is permanent and the old links stop working. The upload list is stored on this device, so reinstalling the app loses the list (the objects stay in the bucket).
 
 Set the Worker URL and upload token in **Settings → Cloudflare Storage**. The default Worker URL is `https://lidar-scan-storage.1155194577.workers.dev`; the upload token is kept in the Keychain, device only, so it is not restored from a backup onto another device. To deploy your own Worker and bucket, see [`cloudflare/storage-worker/README.md`](cloudflare/storage-worker/README.md).
-
-**Requirements:** an iPhone or iPad Pro with LiDAR (iPhone 12 Pro or newer) on iOS 17 or later. Object Scan also needs an A14 chip or newer. The app opens on other devices and the simulator, but scanning shows an "unavailable" screen there.
 
 ## Try it in a browser
 
@@ -191,19 +223,44 @@ One-time setup:
 
 CI verifies the unsigned Release archive without Apple credentials. The TestFlight workflow signs with the installed certificate and profile and uses the API key only for export/upload; the Xcode project's local signing settings are unchanged. After Apple processes the upload, the build appears under **TestFlight** in App Store Connect. `ITSAppUsesNonExemptEncryption` is already `false` in `Info.plist`. Before releasing, set `CURRENT_PROJECT_VERSION` in `project.yml` to a new build number (and update `MARKETING_VERSION` for a new app version), then regenerate and commit the Xcode project. Renew the certificate and profile in GitHub before they expire.
 
-## Development
+## Project layout
 
-The Xcode project is generated from `project.yml` with [XcodeGen](https://github.com/yonaskolb/XcodeGen); after changing `project.yml`, run `xcodegen generate` and commit the updated project.
+The SwiftUI app creates a shared `ScanStore` for local files and a `PrintJobManager` for jobs that continue as you navigate. Capture views use RoomPlan, RealityKit, and ARKit; export and service code reads the saved models and recordings.
 
-Run the unit and UI tests on a simulator:
+| Path | Responsibility |
+| --- | --- |
+| [`LidarScanner/App/`](LidarScanner/App/) | SwiftUI entry point, shared state, and test launch arguments |
+| [`LidarScanner/Views/`](LidarScanner/Views/) | Capture flows, My Scans, settings, and previews |
+| [`LidarScanner/Model/`](LidarScanner/Model/) | Capture data, local storage, exporters, on-device reconstruction, and print/share clients |
+| [`LidarScannerTests/`](LidarScannerTests/) · [`LidarScannerUITests/`](LidarScannerUITests/) | Unit and simulator UI tests |
+| [`cloudflare/`](cloudflare/) · [`subq/`](subq/) | Share/storage Workers and ScanMemory scripts |
+| [`project.yml`](project.yml) | XcodeGen source for the checked-in Xcode project |
+
+## Testing
+
+CI starts a local print stub, then runs the `LidarScanner` scheme's unit and UI tests on an iPhone simulator. In one terminal, start the stub:
 
 ```sh
-xcodebuild test -project LidarScanner.xcodeproj -scheme LidarScanner \
-  -destination 'platform=iOS Simulator,name=iPhone 17 Pro'
+python3 scripts/print_stub.py --host 127.0.0.1 --port 8765 --token stub-token
 ```
 
-Start `python3 scripts/print_stub.py --token stub-token` first: the Print UI tests send to it. To also test against the live server, add `TEST_RUNNER_PRINT_LIVE_URL=<server> TEST_RUNNER_PRINT_LIVE_TOKEN=<token>` before `xcodebuild`. The simulator has no LiDAR, so the UI tests cover navigation, the unsupported-device screens, the scan library and printing. They use the launch arguments in `LidarScanner/App/LaunchArguments.swift` to reset and seed sample scans. Scanning itself has to be tried on a device.
+In another terminal, pick a simulator from `xcrun simctl list devices available` and substitute its UDID below:
 
-## Licence
+```sh
+SIM_ID='replace-with-iphone-simulator-udid'
+xcodebuild test -project LidarScanner.xcodeproj -scheme LidarScanner \
+  -destination "platform=iOS Simulator,id=$SIM_ID" \
+  -derivedDataPath build
+```
+
+To opt into live print tests, set `TEST_RUNNER_PRINT_LIVE_URL` and `TEST_RUNNER_PRINT_LIVE_TOKEN` in the `xcodebuild` environment. Simulator tests exercise navigation, unsupported-device screens, the scan library, and printing with seeded data; verify real capture on a physical device. The [CI workflow](.github/workflows/ci.yml) also tests both Cloudflare Workers, builds the simulator artifact, and verifies an unsigned device archive.
+
+## Contributing
+
+Open an issue for a bug or feature idea, or send a focused pull request. For capture bugs, include your device model, OS version, scan mode, and steps to reproduce; leave private scans and location data out of reports. Run the tests relevant to your change and note any on-device checks in the PR.
+
+If you change [`project.yml`](project.yml), install [XcodeGen](https://github.com/yonaskolb/XcodeGen), run `xcodegen generate`, and commit the regenerated project alongside it.
+
+## License
 
 MIT. See [`LICENSE`](LICENSE).

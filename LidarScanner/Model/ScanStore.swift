@@ -8,6 +8,7 @@ enum ScanKind: String, CaseIterable, Codable {
     case sketch = "Sketch"
     case space = "Space"
     case record = "Recording"
+    case splat = "Splat"
 
     var systemImage: String {
         switch self {
@@ -18,11 +19,14 @@ enum ScanKind: String, CaseIterable, Codable {
         case .sketch: return "pencil.and.outline"
         case .space: return "arkit"
         case .record: return "video"
+        case .splat: return "sparkles"
         }
     }
 
     /// Prints made straight from the camera, saved as STLs without a source scan.
     var isStandalonePrint: Bool { self == .photo || self == .face || self == .sketch }
+
+    var isMeshScan: Bool { !isStandalonePrint && self != .record && self != .splat }
 
     /// Library folder name for standalone prints; "Sketch" would pluralise to "Sketchs".
     var folderName: String { self == .sketch ? "Sketches" : "\(rawValue)s" }
@@ -85,7 +89,11 @@ final class ScanStore: ObservableObject {
         }
         let recordings = urls.filter { $0.pathExtension.lowercased() == "zip" && Self.kind(forFileName: $0.lastPathComponent) == .record }
             .map { Self.scanFile(at: $0, kind: .record, printedSTLURL: nil) }
-        scans = (meshes + prints + recordings).sorted { $0.createdAt > $1.createdAt }
+        let splats = urls.filter {
+            Self.kind(forFileName: $0.lastPathComponent) == .splat
+                && (try? $0.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true
+        }.map { Self.scanFile(at: $0, kind: .splat, printedSTLURL: nil) }
+        scans = (meshes + prints + recordings + splats).sorted { $0.createdAt > $1.createdAt }
     }
 
     func scans(of kind: ScanKind) -> [ScanFile] {
@@ -96,13 +104,32 @@ final class ScanStore: ObservableObject {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = "yyyy-MM-dd HH.mm.ss"
+        let fileExtension: String
+        switch kind {
+        case .record: fileExtension = "zip"
+        case .splat: fileExtension = "ply"
+        default: fileExtension = "usdz"
+        }
         return uniqueURL(in: directory, name: "\(kind.rawValue) \(formatter.string(from: date))",
-                         extension: kind == .record ? "zip" : "usdz")
+                         extension: fileExtension)
+    }
+
+    @discardableResult
+    func saveSplat(_ source: URL, date: Date = Date()) throws -> URL {
+        let values = try source.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
+        guard source.pathExtension.lowercased() == "ply", values.isRegularFile == true,
+              (values.fileSize ?? 0) > 0 else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        let destination = newScanURL(kind: .splat, date: date)
+        try fileManager.copyItem(at: source, to: destination)
+        reload()
+        return destination
     }
 
     @discardableResult
     func savePrintedSTL(_ source: URL, for scan: ScanFile) throws -> URL {
-        guard scans.contains(where: { $0.id == scan.id && !$0.kind.isStandalonePrint && $0.kind != .record }),
+        guard scans.contains(where: { $0.id == scan.id && $0.kind.isMeshScan }),
               fileManager.fileExists(atPath: scan.url.path) else {
             throw CocoaError(.fileNoSuchFile)
         }
@@ -158,7 +185,7 @@ final class ScanStore: ObservableObject {
     }
 
     private func removeFiles(for scan: ScanFile) throws {
-        if scan.kind == .record {
+        if scan.kind == .record || scan.kind == .splat {
             try fileManager.removeItem(at: scan.url)
             return
         }
@@ -212,6 +239,8 @@ final class ScanStore: ObservableObject {
         if name.hasPrefix(ScanKind.space.rawValue + " ") { return .space }
         if name.hasPrefix(ScanKind.record.rawValue + " "),
            (name as NSString).pathExtension.lowercased() == "zip" { return .record }
+        if name.hasPrefix(ScanKind.splat.rawValue + " "),
+           (name as NSString).pathExtension.lowercased() == "ply" { return .splat }
         return .object
     }
 

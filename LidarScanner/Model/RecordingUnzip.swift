@@ -19,9 +19,9 @@ enum RecordingUnzip {
         }
     }
 
-    /// Extracts every file entry of `zip` into `directory`, creating it if needed.
+    /// Extracts matching file entries of `zip` into `directory`, creating it if needed.
     /// Entries whose path is absolute or escapes `directory` are rejected.
-    static func extract(_ zip: URL, to directory: URL) throws {
+    static func extract(_ zip: URL, to directory: URL, shouldExtract: ((String) -> Bool)? = nil) throws {
         let archive = try Data(contentsOf: zip, options: .mappedIfSafe)
         let entries = try centralDirectory(archive)
 
@@ -39,6 +39,8 @@ enum RecordingUnzip {
         let manager = FileManager.default
         try manager.createDirectory(at: directory, withIntermediateDirectories: true)
         for (destination, entry) in files {
+            try Task.checkCancellation()
+            guard shouldExtract?(entry.name) ?? true else { continue }
             let data = try contents(of: entry, in: archive)
             try manager.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
             try data.write(to: destination, options: .atomic)

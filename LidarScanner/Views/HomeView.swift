@@ -206,6 +206,8 @@ private struct ScanModeView: View {
                 UnsupportedView(feature: "Space Scan",
                                 requirement: "an iPhone Pro or iPad Pro with a LiDAR sensor, running iOS 18 or later")
             }
+        case .splat:
+            EmptyView()
         }
     }
 }

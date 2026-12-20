@@ -75,6 +75,26 @@ final class ScanStoreTests: XCTestCase {
         XCTAssertTrue(store.scans.isEmpty)
     }
 
+    func testSplatStorageSkipsUnrelatedPLYsAndDeletesOnlyTheSplat() throws {
+        let store = ScanStore(directory: directory)
+        let source = directory.appendingPathComponent("brush.ply")
+        let data = Data("ply".utf8)
+        try data.write(to: source)
+        let date = Date(timeIntervalSince1970: 0)
+        let saved = try store.saveSplat(source, date: date)
+        XCTAssertTrue(saved.lastPathComponent.hasPrefix("Splat "))
+        XCTAssertEqual(saved.pathExtension, "ply")
+        XCTAssertNotEqual(try store.saveSplat(source, date: date), saved)
+        let reopened = ScanStore(directory: directory)
+        XCTAssertEqual(reopened.scans.count, 2)
+        let scan = try XCTUnwrap(reopened.scans(of: .splat).first { $0.url == saved })
+        XCTAssertEqual(try Data(contentsOf: scan.url), data)
+        XCTAssertNil(scan.printedSTLURL)
+        try reopened.delete(scan)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: source.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: saved.path))
+    }
+
     func testCapturedPointsStayWithSpaceScanAndAreRemovedWhenDeleted() throws {
         let store = ScanStore(directory: directory)
         let source = store.newScanURL(kind: .space)

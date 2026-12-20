@@ -1,0 +1,5 @@
+BRUSH_DEVICE_SLICE = $(SRCROOT)/Frameworks/BrushIOS.xcframework/ios-arm64
+SWIFT_INCLUDE_PATHS = $(inherited) "$(BRUSH_DEVICE_SLICE)/Headers"
+LIBRARY_SEARCH_PATHS = $(inherited) "$(BRUSH_DEVICE_SLICE)"
+OTHER_LDFLAGS = $(inherited) -lbrush_ios -framework CoreGraphics -framework Foundation -framework CoreFoundation -framework Metal -framework QuartzCore -framework Security -framework SystemConfiguration -framework Network -lc++
+ENABLE_DEBUG_DYLIB = NO
