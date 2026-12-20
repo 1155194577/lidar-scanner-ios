@@ -31,7 +31,7 @@ struct SettingsView: View {
                 } footer: {
                     Text("Enable or disable optional scanning, printing, sensor, and export features. Only settings for enabled modules are shown below.")
                 }
-                if featureStore.isEnabled(.print3D) {
+                if featureStore.isEnabled(.print3D) || featureStore.isEnabled(.photoPrint) || featureStore.isEnabled(.faceScan) {
                     Section {
                         TextField("Print server URL", text: $printBaseURL)
                             .keyboardType(.URL)
