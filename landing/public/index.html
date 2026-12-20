@@ -19,6 +19,9 @@
   <meta name="twitter:title" content="LiDAR Scanner — Your world. In a new dimension.">
   <meta name="twitter:description" content="Capture your world in 3D. Open-source spatial scanning for iPhone and iPad Pro.">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preload" href="/models/poster-m.webp" as="image" type="image/webp" media="(max-width: 760px), (pointer: coarse)" fetchpriority="high">
+  <link rel="preload" href="/models/poster-d.webp" as="image" type="image/webp" media="(min-width: 761px) and (pointer: fine)" fetchpriority="high">
+  <link rel="preload" href="/models/room-showcase.glb" as="fetch" crossorigin fetchpriority="low">
   <link rel="stylesheet" href="/styles.css">
   <script type="module" src="/app.js"></script>
 </head>
@@ -28,7 +31,7 @@
     <a class="brand" href="#" aria-label="LiDAR Scanner home"><img src="/favicon.svg" alt="" width="32" height="32"> LiDAR Scanner<span class="brand-ios">/ iOS</span></a>
     <button class="menu-button" aria-label="Open navigation" aria-controls="navigation" aria-expanded="false">Menu <span>+</span></button>
     <nav id="navigation" aria-label="Main navigation">
-      <a href="#possibilities">Capabilities</a><a href="#workflow">How it works</a><a href="#toolkit">The toolkit</a>
+      <a href="#showcase">3D Showcase</a><a href="#possibilities">Capabilities</a><a href="#workflow">How it works</a><a href="#toolkit">The toolkit</a>
       <a class="nav-github" href="https://github.com/1155194577/lidar-scanner-ios" target="_blank" rel="noopener noreferrer">View on GitHub <span aria-hidden="true">↗</span></a>
     </nav>
   </header>
@@ -58,6 +61,78 @@
       </div>
     </section>
     <div class="tech-strip section-wrap"><span>SMALL DEVICE. BIG POSSIBILITIES.</span><div>ARKit <i>+</i> RoomPlan <i>+</i> Object Capture <i>+</i> Open formats</div><span class="strip-end">CAPTURE → CREATE</span></div>
+    <section class="showcase" id="showcase" aria-labelledby="showcase-title" data-theme="daylight">
+      <div class="showcase-stage">
+        <picture class="showcase-poster">
+          <source media="(max-width: 760px), (pointer: coarse)" srcset="/models/poster-m.webp" type="image/webp">
+          <img src="/models/poster-d.webp" alt="3D LiDAR room scan illuminated by morning daylight through tall south-east windows" width="1440" height="900" decoding="async" fetchpriority="high">
+        </picture>
+        <canvas id="showcase-canvas" role="img" aria-label="Scroll-driven 3D room scan with live daylight sun-angle and blackout studio lighting. Unlock free 3D orbit to rotate and inspect."></canvas>
+        <div class="showcase-hud-top">
+          <span class="showcase-slug"><i class="status-dot"></i> <span id="showcase-slug">SC. 01 — ROOMPLAN CAPTURE · DAYLIGHT</span></span>
+          <div class="showcase-hud-right">
+            <span class="showcase-telemetry" id="showcase-telemetry">SUN AZ 128° · EL 38°</span>
+            <button type="button" class="showcase-pill-btn" id="showcase-orbit-toggle" aria-pressed="false">Explore 3D ↗</button>
+          </div>
+        </div>
+        <nav class="showcase-rail" aria-label="3D showcase chapters">
+          <button type="button" class="active" data-jump-beat="0" aria-current="step"><span>01</span><em>Daylight</em></button>
+          <button type="button" data-jump-beat="1" aria-current="false"><span>02</span><em>Sun angle</em></button>
+          <button type="button" data-jump-beat="2" aria-current="false"><span>03</span><em>Blackout</em></button>
+          <button type="button" data-jump-beat="3" aria-current="false"><span>04</span><em>Free orbit</em></button>
+        </nav>
+        <p class="showcase-fallback" id="showcase-fallback" hidden></p>
+        <div class="showcase-dock" aria-label="Interactive 3D lighting and camera controls">
+          <div class="dock-group" role="group" aria-label="Lighting preset">
+            <span class="dock-label">LIGHT</span>
+            <button type="button" class="active" data-light-preset="daylight" aria-pressed="true">Daylight</button>
+            <button type="button" data-light-preset="golden" aria-pressed="false">Golden hour</button>
+            <button type="button" data-light-preset="blackout" aria-pressed="false">Blackout</button>
+          </div>
+          <label class="dock-group dock-sun" for="showcase-sun-slider">
+            <span class="dock-label">SUN</span>
+            <input type="range" id="showcase-sun-slider" min="85" max="215" value="128" step="1">
+            <span class="dock-val" id="showcase-sun-value">128°</span>
+          </label>
+          <div class="dock-group" role="group" aria-label="Camera view">
+            <span class="dock-label">VIEW</span>
+            <button type="button" data-view-preset="angle">Angle</button>
+            <button type="button" data-view-preset="top">Top</button>
+            <button type="button" data-view-preset="eye">Eye level</button>
+          </div>
+          <div class="dock-group">
+            <button type="button" id="showcase-mesh-toggle" aria-pressed="false">Mesh</button>
+            <button type="button" class="dock-exit" id="showcase-exit-orbit">Exit orbit ×</button>
+          </div>
+        </div>
+      </div>
+      <div class="showcase-beats">
+        <article class="beat-card is-active" data-beat="0">
+          <p class="eyebrow">01 / ROOMPLAN CAPTURE · DAYLIGHT</p>
+          <h2 id="showcase-title">One scan.<br>Every surface classified.</h2>
+          <p>Walk a space with LiDAR and Apple RoomPlan builds true-to-scale walls, tall window bays, and furniture — ready for real-time 3D lighting in the browser.</p>
+          <span class="beat-proof">PARAMETRIC WALLS + WINDOW OPENINGS · 84 KB GLB</span>
+        </article>
+        <article class="beat-card" data-beat="1">
+          <p class="eyebrow">02 / LIVE SUN-ANGLE STUDY</p>
+          <h3>Watch the light move<br>across your floor.</h3>
+          <p>Scroll shifts the sun toward golden hour, casting raking mullion shadows across the scanned geometry so you can test sightlines and daylighting before you build.</p>
+          <span class="beat-proof">METRIC SCALE + LIVE SHADOW CASTING</span>
+        </article>
+        <article class="beat-card" data-beat="2">
+          <p class="eyebrow">03 / BLACKOUT STUDIO LIGHTING</p>
+          <h3>Noon turns to night.<br>Every light is yours.</h3>
+          <p>Roll down the blackout shades and stage controlled three-point studio lighting — warm key, cool rim, and practical lamps — directly on your LiDAR mesh.</p>
+          <span class="beat-proof">DAY-FOR-NIGHT + STUDIO RENDERING</span>
+        </article>
+        <article class="beat-card beat-card-orbit" data-beat="3">
+          <p class="eyebrow">04 / FREE 3D ORBIT UNLOCKED</p>
+          <h3>Step inside and inspect<br>every angle.</h3>
+          <p>Take full control of the 3D stage: drag to orbit, zoom in, sweep the live sun angle, toggle blackout studio mode, or overlay the classified mesh wireframe.</p>
+          <button type="button" class="button primary showcase-unlock-btn" id="showcase-unlock-btn">Unlock Free 3D Orbit <span aria-hidden="true">↗</span></button>
+        </article>
+      </div>
+    </section>
     <section class="possibilities section-wrap" id="possibilities" aria-labelledby="possibilities-title">
       <div class="section-heading"><div><p class="eyebrow">01 / FROM THE PHYSICAL TO THE POSSIBLE</p><h2 id="possibilities-title">More than a scan.<br>A starting point.</h2></div><p>Room to redesign. An object to recreate.<br>A dataset to train on. Capture once.<br>Take it somewhere new.</p></div>
       <div class="feature-cards">

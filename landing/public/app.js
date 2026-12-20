@@ -88,3 +88,44 @@ document.addEventListener('keydown', event => {
 });
 
 createScene(document.querySelector('#scan-canvas'));
+
+// Lazy-load the Three.js 3D lighting showcase so the WebP poster paints immediately
+// and mobile visitors never hit a loading wall.
+const showcaseSection = document.querySelector('#showcase');
+if (showcaseSection) {
+  let showcasePromise = null;
+  const loadShowcase = () => {
+    if (!showcasePromise) {
+      showcasePromise = import('./showcase.js')
+        .then(({ mountShowcase }) => mountShowcase(showcaseSection))
+        .catch(() => {
+          const fallback = showcaseSection.querySelector('#showcase-fallback');
+          if (fallback) {
+            fallback.hidden = false;
+            fallback.textContent = 'Showing static 3D render — interactive 3D could not load.';
+          }
+          return null;
+        });
+    }
+    return showcasePromise;
+  };
+
+  if (new URLSearchParams(location.search).get('poster') === '1') {
+    loadShowcase();
+  } else {
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) {
+        observer.disconnect();
+        loadShowcase();
+      }
+    }, { rootMargin: '400px 0px' });
+    observer.observe(showcaseSection);
+  }
+
+  for (const trigger of showcaseSection.querySelectorAll('#showcase-orbit-toggle, #showcase-unlock-btn')) {
+    trigger.addEventListener('click', () => {
+      if (showcaseSection.dataset.showcaseReady === 'true') return;
+      loadShowcase().then(api => api?.setOrbitMode(true));
+    });
+  }
+}
