@@ -308,7 +308,7 @@ struct ScansListView: View {
             }
         }
         .contextMenu {
-            if scan.kind == .record {
+            if scan.kind == .record && featureStore.isEnabled(.trainingExport) {
                 Button {
                     splatRecording = scan
                 } label: {
@@ -468,10 +468,12 @@ private struct ScanDetailView: View {
                             Label("Export for Training", systemImage: "square.and.arrow.down")
                         }
                     }
-                    Button {
-                        showingSplatTraining = true
-                    } label: {
-                        Label("Train Gaussian Splat (Brush)", systemImage: "sparkles")
+                    if featureStore.isEnabled(.trainingExport) {
+                        Button {
+                            showingSplatTraining = true
+                        } label: {
+                            Label("Train Gaussian Splat (Brush)", systemImage: "sparkles")
+                        }
                     }
                     Text("This recording includes GPS location history. Use Share without GPS to leave it out.")
                         .font(.caption)
