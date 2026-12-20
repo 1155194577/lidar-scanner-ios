@@ -832,7 +832,7 @@ private struct RoboticsExportOptionsSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("2D Occupancy Map (ROS 2 / Nav2)") {
+                Section {
                     Picker("Grid resolution", selection: $resolutionCM) {
                         ForEach([2, 5, 10], id: \.self) { size in
                             Text("\(size) cm").tag(size)
@@ -843,6 +843,8 @@ private struct RoboticsExportOptionsSheet: View {
                             Text(item.title).tag(item)
                         }
                     }
+                } header: {
+                    Text("2D Occupancy Map (ROS 2 / Nav2)")
                 } footer: {
                     Text("Exports a ZIP with a Nav2 2D map (map.pgm + map.yaml) and a Z-up, floor-leveled 3D simulation scene (scene.xml for MuJoCo, room.urdf for Isaac Sim / ROS, and room_collision.stl).")
                 }
