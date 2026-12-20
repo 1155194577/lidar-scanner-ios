@@ -77,6 +77,7 @@ struct CloudflareStorageService {
         case .photo: return "photo"
         case .face: return "face"
         case .sketch: return "sketch"
+        case .splat: return "splat"
         }
     }
 

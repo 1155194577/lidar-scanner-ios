@@ -56,6 +56,7 @@ enum TrainingExport {
         var infos: [FrameInfo] = []
         var written = 0
         try forEachFrame(in: metadataURL) { frame in
+            try Task.checkCancellation()
             let imageIndex = frame.imageWritten ? written : -1
             if frame.imageWritten { written += 1 }
             infos.append(FrameInfo(index: infos.count, imageIndex: imageIndex, segment: frame.poseSegment,
@@ -72,6 +73,7 @@ enum TrainingExport {
         var kept: [Int: SensorFrame] = [:]
         var ordinal = 0
         try forEachFrame(in: metadataURL) { frame in
+            try Task.checkCancellation()
             if wanted.contains(ordinal) { kept[ordinal] = frame }
             ordinal += 1
         }

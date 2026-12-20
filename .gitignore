@@ -5,3 +5,5 @@ DerivedData/
 xcuserdata/
 .wrangler/
 graphify-out/
+/Frameworks/BrushIOS.xcframework/
+/rust/brush-ios/target/

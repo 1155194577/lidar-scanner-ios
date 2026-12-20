@@ -39,6 +39,7 @@ enum RecordingUnzip {
         let manager = FileManager.default
         try manager.createDirectory(at: directory, withIntermediateDirectories: true)
         for (destination, entry) in files {
+            try Task.checkCancellation()
             let data = try contents(of: entry, in: archive)
             try manager.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
             try data.write(to: destination, options: .atomic)

@@ -34,6 +34,7 @@
 		38B584EEC9A7699DF06A1BA3 /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF61EF62F44AF9D1CC4DAEB5 /* HomeView.swift */; };
 		3D070268191B5FD0C09C54B1 /* RoomPlanExporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 17EBD5117FE06BA1810F683B /* RoomPlanExporter.swift */; };
 		444D3AF48F42E75D499C8C3A /* VideoRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 56189B263E70EFD7742F6100 /* VideoRenderer.swift */; };
+		449E2FD2CDCE64A386CA88E5 /* GaussianSplatView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC7A6F91F7704E4F61D715A7 /* GaussianSplatView.swift */; };
 		4A561B7AEF59CEED3F224031 /* ObjectDepthTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 406A1AE34B26B2F682C3CCFA /* ObjectDepthTests.swift */; };
 		4A92011FA9CC945A746DB9B9 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 54FB452B361CBD769754AC19 /* SettingsView.swift */; };
 		4AA6D0184348C9EF242A047B /* HouseCaptureRoomTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E362B5A7EBDF7A5E355D941 /* HouseCaptureRoomTests.swift */; };
@@ -64,6 +65,7 @@
 		8667ED2BDD60E0D6F87B2D73 /* PhotoPrintTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C087DF6219678C4951C8740 /* PhotoPrintTests.swift */; };
 		8798B9B3B8ED9FD73CE5F592 /* ActivityView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8407C2985E2FFF7986A9BC4 /* ActivityView.swift */; };
 		87F1D42B3348073E27952807 /* PrintJobBanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = D816C91F3745899FFA9D5632 /* PrintJobBanner.swift */; };
+		88B2F5616E84399E0C073186 /* GaussianSplatTrainer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3CB99DD5FD45D2E70E546534 /* GaussianSplatTrainer.swift */; };
 		8A8F60C956BA00C11EF10C0F /* MarchingCubes.swift in Sources */ = {isa = PBXBuildFile; fileRef = E86B7CAAD1FDF96555F4B48F /* MarchingCubes.swift */; };
 		8C888884E4E9BD5B23965E1E /* TextOverlayTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 553B4D859C929A7BFD369951 /* TextOverlayTests.swift */; };
 		8D1E278A80A2CFC32F0A3705 /* PrintUploadPreview.swift in Sources */ = {isa = PBXBuildFile; fileRef = 474EFC4CD927A9D944F26D00 /* PrintUploadPreview.swift */; };
@@ -79,6 +81,7 @@
 		A4A355290CC86666E19489E5 /* SpaceScanView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DCE0BEDB20109EB08C3FB8AC /* SpaceScanView.swift */; };
 		AA037E71B8948240398DD481 /* MeshHoleFillerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9BA4183B12210F26CECE87A /* MeshHoleFillerTests.swift */; };
 		AA48D0CC3230D60D557CF9DC /* SketchImageProcessor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7D7D0AA1112C2ED7CF8909ED /* SketchImageProcessor.swift */; };
+		AD82D9DD6FDC9DBA035FA7A2 /* GaussianSplatSafetyMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 651A1BD36016339E555B0E36 /* GaussianSplatSafetyMonitor.swift */; };
 		ADFF73AFD396C3D41E825A93 /* ScanSurfaceClass.swift in Sources */ = {isa = PBXBuildFile; fileRef = 13489BDEA25E56B37BAD3742 /* ScanSurfaceClass.swift */; };
 		AEF7656B5D9F5749CE3B07D0 /* ColmapExport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1557B691272AD1A7B9BAD080 /* ColmapExport.swift */; };
 		B01514D4EBE0A07F3AA5AF85 /* ScanShareServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0CCBDB12A89A99D74EDFB23 /* ScanShareServiceTests.swift */; };
@@ -94,11 +97,13 @@
 		CBDAF23C92B20E617706A696 /* ScanShareService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2FD09D39F2489BB395CE996A /* ScanShareService.swift */; };
 		CFA1AB81F20337B7E770E09F /* PrintableMesh.swift in Sources */ = {isa = PBXBuildFile; fileRef = C6DAE9F6ED642ECD340CCAF7 /* PrintableMesh.swift */; };
 		D3B4FB1A7F8BFC7B50DE026E /* FaceCapture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 11D27955B848FD430FD3595F /* FaceCapture.swift */; };
+		D3C0923C913D418986F9C520 /* GaussianSplatTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = ACC6B72B9990FE5CE6AC2189 /* GaussianSplatTests.swift */; };
 		D4D899C447E5867AD489B6B4 /* ObjectWalkCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE40F22B132A7539ED6A16EA /* ObjectWalkCard.swift */; };
 		D687548AB2E6497881034A24 /* ScanSurfaceClassTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 09ECF1281F5AD8B708C4C279 /* ScanSurfaceClassTests.swift */; };
 		D84C1E20AB53081647A53E30 /* SpaceScanUpright.swift in Sources */ = {isa = PBXBuildFile; fileRef = 60D74E4594248C437F46D22F /* SpaceScanUpright.swift */; };
 		D87839ABF782D0745693B445 /* HouseCaptureTypesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0CF37CA5F795AC74410F28BF /* HouseCaptureTypesTests.swift */; };
 		E1047A8AAF89F54C4BD00124 /* CadExportTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9C8F704DDB75D8139478493 /* CadExportTests.swift */; };
+		E2E988D75854A3C9BA609617 /* GaussianSplatConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1973B5F2F2E17A9072A02B2E /* GaussianSplatConfig.swift */; };
 		E3DD9356CAA5EAA1B64FBECA /* ClosedBox.usdz in Resources */ = {isa = PBXBuildFile; fileRef = 43298E611FFF7901945110E5 /* ClosedBox.usdz */; };
 		E986B226DF716D382BA033ED /* VideoRendererTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2AE1191E75041B56D991DCA /* VideoRendererTests.swift */; };
 		E9C1C9636B0E00BF46720742 /* CameraTemplate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 92C65E9986D6B42D942EC87F /* CameraTemplate.swift */; };
@@ -156,6 +161,7 @@
 		17B0A8367A49E6E815818FED /* STLPreview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = STLPreview.swift; sourceTree = "<group>"; };
 		17EBD5117FE06BA1810F683B /* RoomPlanExporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoomPlanExporter.swift; sourceTree = "<group>"; };
 		186B1783B50F7042BF77067E /* ObjectScanView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ObjectScanView.swift; sourceTree = "<group>"; };
+		1973B5F2F2E17A9072A02B2E /* GaussianSplatConfig.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GaussianSplatConfig.swift; sourceTree = "<group>"; };
 		2C6FE2D6A49004A58D8910AB /* ObjectDistanceView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ObjectDistanceView.swift; sourceTree = "<group>"; };
 		2E5031F700A1603535C4524F /* OnlineShareButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnlineShareButton.swift; sourceTree = "<group>"; };
 		2ECCFAA11F5E8B5ADF6F1117 /* MarchingCubesMetal.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarchingCubesMetal.swift; sourceTree = "<group>"; };
@@ -164,6 +170,7 @@
 		35C3489665F30DE829E5C1EE /* TrainingPose.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrainingPose.swift; sourceTree = "<group>"; };
 		3894AB7EE0EB31EF88D93FB5 /* MeshHoleFiller.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeshHoleFiller.swift; sourceTree = "<group>"; };
 		38AE3452B3C3CF5E53D947A7 /* RecordingUnzipTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordingUnzipTests.swift; sourceTree = "<group>"; };
+		3CB99DD5FD45D2E70E546534 /* GaussianSplatTrainer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GaussianSplatTrainer.swift; sourceTree = "<group>"; };
 		3E4B9C6E706A7F0A1044D1D6 /* PrintServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrintServiceTests.swift; sourceTree = "<group>"; };
 		3F117D0A6CEBA46E943DB750 /* CadPointCloudTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CadPointCloudTests.swift; sourceTree = "<group>"; };
 		4030F8493820551CA06FD224 /* PhotoPrintView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoPrintView.swift; sourceTree = "<group>"; };
@@ -188,6 +195,7 @@
 		5E25822D055576585C4CD229 /* ScanMeshOverlay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScanMeshOverlay.swift; sourceTree = "<group>"; };
 		60D74E4594248C437F46D22F /* SpaceScanUpright.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpaceScanUpright.swift; sourceTree = "<group>"; };
 		6312614D21057A8895D717C8 /* CadExport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CadExport.swift; sourceTree = "<group>"; };
+		651A1BD36016339E555B0E36 /* GaussianSplatSafetyMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GaussianSplatSafetyMonitor.swift; sourceTree = "<group>"; };
 		68421C8D820D4E4508EF57EA /* MarchingCubesTables.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarchingCubesTables.swift; sourceTree = "<group>"; };
 		69A756C4E0D4D9D4E6558E8B /* ObjectDepth.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ObjectDepth.swift; sourceTree = "<group>"; };
 		6DB4BD83296EFA8CA4D339F5 /* SensorRecordingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SensorRecordingTests.swift; sourceTree = "<group>"; };
@@ -213,6 +221,7 @@
 		A04FFCBBFB8A8072B029985F /* TextOverlay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextOverlay.swift; sourceTree = "<group>"; };
 		A3E8DCDB974B375AADE89EB2 /* ScansListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScansListView.swift; sourceTree = "<group>"; };
 		A8EF9805B35A1E3DFCA9E715 /* HouseCaptureExport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HouseCaptureExport.swift; sourceTree = "<group>"; };
+		ACC6B72B9990FE5CE6AC2189 /* GaussianSplatTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GaussianSplatTests.swift; sourceTree = "<group>"; };
 		ACDB9DCAB1D3D131871433D7 /* HouseCaptureTypes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HouseCaptureTypes.swift; sourceTree = "<group>"; };
 		AFE77B217AB8A4A6BB8BAA0E /* CameraTemplateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraTemplateTests.swift; sourceTree = "<group>"; };
 		B2BE16B613004BEB3D632B32 /* RoomScanView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoomScanView.swift; sourceTree = "<group>"; };
@@ -251,6 +260,7 @@
 		F66537B2555DC7C24F97842A /* PointCloudExporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PointCloudExporter.swift; sourceTree = "<group>"; };
 		F72774A837904DF9D186F3FF /* HouseCaptureMeshWriter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HouseCaptureMeshWriter.swift; sourceTree = "<group>"; };
 		F7C997C7BE6F81D57902CCF8 /* CadMeasurementsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CadMeasurementsTests.swift; sourceTree = "<group>"; };
+		FC7A6F91F7704E4F61D715A7 /* GaussianSplatView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GaussianSplatView.swift; sourceTree = "<group>"; };
 		FFCD04E0C144E654C31E0E6A /* ExportSample.usdz */ = {isa = PBXFileReference; lastKnownFileType = file.usdz; path = ExportSample.usdz; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -283,6 +293,7 @@
 				03EAE57901F5DCED88826051 /* CloudflareStorageServiceTests.swift */,
 				793524A8FEECB0389D3336DE /* ColmapExportTests.swift */,
 				4DC04ECF5F76D33ACA2794D6 /* FaceCaptureTests.swift */,
+				ACC6B72B9990FE5CE6AC2189 /* GaussianSplatTests.swift */,
 				DDE0EE5158CA20D11DBE727A /* HouseCaptureExportTests.swift */,
 				153B39906C3B3AE8244C3153 /* HouseCaptureMeshWriterTests.swift */,
 				0E362B5A7EBDF7A5E355D941 /* HouseCaptureRoomTests.swift */,
@@ -319,6 +330,7 @@
 			children = (
 				C8407C2985E2FFF7986A9BC4 /* ActivityView.swift */,
 				C0D629D876B83F892C7BB209 /* FaceScanView.swift */,
+				FC7A6F91F7704E4F61D715A7 /* GaussianSplatView.swift */,
 				DF61EF62F44AF9D1CC4DAEB5 /* HomeView.swift */,
 				47F9FD0DB71D7BED8EB67639 /* MarketingVideoView.swift */,
 				DD8AD7350CCC2FCAA21E7D9F /* ModelGapView.swift */,
@@ -356,6 +368,9 @@
 				B8BFDFCA721B0D943DB447DC /* DeviceSupport.swift */,
 				EC783B10DA19FCE0D56C0928 /* E57PointCloudWriter.swift */,
 				11D27955B848FD430FD3595F /* FaceCapture.swift */,
+				1973B5F2F2E17A9072A02B2E /* GaussianSplatConfig.swift */,
+				651A1BD36016339E555B0E36 /* GaussianSplatSafetyMonitor.swift */,
+				3CB99DD5FD45D2E70E546534 /* GaussianSplatTrainer.swift */,
 				77C2E4A7C6132641A8E93235 /* HeadingRecorder.swift */,
 				A8EF9805B35A1E3DFCA9E715 /* HouseCaptureExport.swift */,
 				F72774A837904DF9D186F3FF /* HouseCaptureMeshWriter.swift */,
@@ -609,6 +624,10 @@
 				21F4A8308840E52E4D65906E /* E57PointCloudWriter.swift in Sources */,
 				D3B4FB1A7F8BFC7B50DE026E /* FaceCapture.swift in Sources */,
 				91752881DAE2BCBA116E7E03 /* FaceScanView.swift in Sources */,
+				E2E988D75854A3C9BA609617 /* GaussianSplatConfig.swift in Sources */,
+				AD82D9DD6FDC9DBA035FA7A2 /* GaussianSplatSafetyMonitor.swift in Sources */,
+				88B2F5616E84399E0C073186 /* GaussianSplatTrainer.swift in Sources */,
+				449E2FD2CDCE64A386CA88E5 /* GaussianSplatView.swift in Sources */,
 				F81CED36F7DF064AEE7176E9 /* HeadingRecorder.swift in Sources */,
 				38B584EEC9A7699DF06A1BA3 /* HomeView.swift in Sources */,
 				C942200081122AEE6A5EE8C2 /* HouseCaptureExport.swift in Sources */,
@@ -686,6 +705,7 @@
 				90B0F9581629BB51547F23FA /* CloudflareStorageServiceTests.swift in Sources */,
 				6E0F0AEF52F7EA67C22B4389 /* ColmapExportTests.swift in Sources */,
 				F0A6F33F1C122FBCB98161CB /* FaceCaptureTests.swift in Sources */,
+				D3C0923C913D418986F9C520 /* GaussianSplatTests.swift in Sources */,
 				173F03A764206405BC469D57 /* HouseCaptureExportTests.swift in Sources */,
 				B91704F002B21EE9BA88AF80 /* HouseCaptureMeshWriterTests.swift in Sources */,
 				4AA6D0184348C9EF242A047B /* HouseCaptureRoomTests.swift in Sources */,
