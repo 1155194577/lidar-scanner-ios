@@ -449,7 +449,7 @@ private struct ScanDetailView: View {
                     .accessibilityIdentifier("exportImageButton")
                 }
             }
-            if scan.kind == .record || scan.kind == .room {
+            if scan.kind == .record {
                 Section("CAD") {
                     Button {
                         showingCadOptions = true
@@ -685,8 +685,7 @@ private struct ScanDetailView: View {
                 } label: {
                     Label("Delete", systemImage: "trash")
                 }
-                .disabled(pendingPlanExport != nil || pendingTrainingExport || pendingUpload || pendingStrip || pendingCadExport != nil)
-                .disabled(pendingPlanExport != nil || pendingTrainingExport || pendingHouseCaptureExport || pendingUpload)
+                .disabled(pendingPlanExport != nil || pendingTrainingExport || pendingHouseCaptureExport || pendingUpload || pendingStrip || pendingCadExport != nil)
                 .accessibilityIdentifier("deleteScanButton")
             }
         }
@@ -721,9 +720,8 @@ private struct ScanDetailView: View {
         shareURL = nil
     }
 
-    /// Room mode saves its house-capture bundle beside the scan; CAD uses that room's structure.
+    /// Optional RoomPlan structure saved beside a scan under `HouseCapture/<name>/room_0.json`.
     private var roomStructureURL: URL? {
-        guard scan.kind == .room else { return nil }
         let url = store.directory
             .appendingPathComponent("HouseCapture", isDirectory: true)
             .appendingPathComponent(scan.name, isDirectory: true)
