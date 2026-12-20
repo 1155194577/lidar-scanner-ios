@@ -61,13 +61,15 @@ struct SettingsView: View {
                         Text("Ask a compatible print server to remove material from object scans and Photo Prints. Check strength before using an optimised part under load.")
                     }
                 }
-                if featureStore.isEnabled(.offlinePhotoPrint) {
+                if featureStore.isEnabled(.offlinePhotoPrint) || featureStore.isEnabled(.sketchTo3D) || onDeviceModel.state != .missing {
                     Section {
-                        Toggle("Build photo prints on this iPhone", isOn: $onDevicePrint)
-                            .accessibilityIdentifier("onDevicePrintToggle")
+                        if featureStore.isEnabled(.offlinePhotoPrint) {
+                            Toggle("Build photo prints on this iPhone", isOn: $onDevicePrint)
+                                .accessibilityIdentifier("onDevicePrintToggle")
+                        }
                         onDeviceModelRow
                     } header: {
-                        Text("Offline Photo Print")
+                        Text(featureStore.isEnabled(.offlinePhotoPrint) ? "Offline Photo Print" : "On-Device 3D Model")
                     } footer: {
                         Text("Runs the TripoSR model on the iPhone with no internet: a one-time \(OnDeviceModelStore.downloadMB) MB download. It sizes the print from your height measurement only; the print server also fits it to the LiDAR depth and repairs the mesh.")
                     }
