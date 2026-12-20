@@ -508,20 +508,26 @@ enum RoboticsBundle {
             var steps = 0
             while (col != endCol || row != endRow) && steps < maxSteps {
                 steps += 1
-                if abs(tMaxX - tMaxY) <= 1e-9 {
+                let canStepX = col != endCol
+                let canStepY = row != endRow
+                let nextTX = canStepX ? tMaxX : Double.infinity
+                let nextTY = canStepY ? tMaxY : Double.infinity
+                if canStepX && canStepY && abs(nextTX - nextTY) <= 1e-9 {
                     // Exact corner crossing: mark both adjacent cells to keep walls 4-connected.
-                    if stepX != 0 { markCell(col: col + stepX, rowFromBottom: row, occupied: occupied) }
-                    if stepY != 0 { markCell(col: col, rowFromBottom: row + stepY, occupied: occupied) }
+                    markCell(col: col + stepX, rowFromBottom: row, occupied: occupied)
+                    markCell(col: col, rowFromBottom: row + stepY, occupied: occupied)
                     col += stepX
                     row += stepY
                     tMaxX += tDeltaX
                     tMaxY += tDeltaY
-                } else if tMaxX < tMaxY {
+                } else if nextTX < nextTY {
                     col += stepX
                     tMaxX += tDeltaX
+                } else if canStepY {
+                    row += stepY
+                    tMaxY += tDeltaY
                 } else {
-                    row += stepY
-                    tMaxY += tDeltaY
+                    break
                 }
                 markCell(col: col, rowFromBottom: row, occupied: occupied)
             }

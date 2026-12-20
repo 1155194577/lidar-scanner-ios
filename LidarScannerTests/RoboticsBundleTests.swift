@@ -338,6 +338,27 @@ final class RoboticsBundleTests: XCTestCase {
         XCTAssertFalse(reachedGoal, "Diagonal wall must block 4-connected traversal across the room")
     }
 
+    func testSegmentEndingNearGridCornerDoesNotOvershootIntoPhantomCells() throws {
+        // Floor spans [0, 1] x [0, 1]; obstacle segment starts at (0.02, 0.02) and ends at (0.10, 0.0999999999)
+        // so at 0.10m resolution, endCol == 1 and endRow == 0 while tMaxX ≈ tMaxY.
+        let floorTris = [
+            RoboticsBundle.Triangle(a: [0, 0, 0], b: [1, 0, 0], c: [1, 1, 0]),
+            RoboticsBundle.Triangle(a: [0, 0, 0], b: [1, 1, 0], c: [0, 1, 0])
+        ]
+        let shortWall = [
+            RoboticsBundle.Triangle(a: [0.02, 0.02, 0.2], b: [0.10, 0.09999999, 0.2], c: [0.10, 0.09999999, 0.8]),
+            RoboticsBundle.Triangle(a: [0.02, 0.02, 0.2], b: [0.10, 0.09999999, 0.8], c: [0.02, 0.02, 0.8])
+        ]
+        let grid = try RoboticsBundle.buildOccupancyGrid(
+            leveledTriangles: floorTris + shortWall,
+            options: RoboticsBundle.Options(resolutionMeters: 0.10, paddingCells: 0)
+        )
+        // Far diagonal cells like (0.25, 0.25) and (0.35, 0.35) must remain free, never marked occupied by overshoot.
+        XCTAssertEqual(grid.pixel(atWorldX: 0.25, y: 0.25), RoboticsBundle.GridValue.free)
+        XCTAssertEqual(grid.pixel(atWorldX: 0.35, y: 0.35), RoboticsBundle.GridValue.free)
+        XCTAssertEqual(grid.pixel(atWorldX: 0.05, y: 0.05), RoboticsBundle.GridValue.occupied)
+    }
+
     func testSanitizedIdentifierHandlesLeadingDigitsAndPunctuation() {
         XCTAssertEqual(RoboticsBundle.sanitizedIdentifier("2026-12-20 Room!"), "room_2026_12_20_Room")
         XCTAssertEqual(RoboticsBundle.sanitizedIdentifier("   "), "room_scene")
