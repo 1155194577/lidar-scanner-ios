@@ -469,15 +469,63 @@ enum RoboticsBundle {
             markCell(col: col, rowFromBottom: rowFromBottom, occupied: occupied)
         }
 
+        /// Supercover 2D grid traversal (Amanatides-Woo DDA) so thin diagonal walls never leak across cell corners.
         func rasterizeSegment2D(_ p0: SIMD2<Double>, _ p1: SIMD2<Double>, occupied: Bool) {
-            let dx = p1.x - p0.x
-            let dy = p1.y - p0.y
-            let dist = hypot(dx, dy)
-            let steps = max(1, Int(ceil(dist / (resolution * 0.5))))
-            for step in 0...steps {
-                let t = Double(step) / Double(steps)
-                rasterizeWorldPoint(x: p0.x + dx * t, y: p0.y + dy * t, occupied: occupied)
+            let x0 = (p0.x - originX) / resolution
+            let y0 = (p0.y - originY) / resolution
+            let x1 = (p1.x - originX) / resolution
+            let y1 = (p1.y - originY) / resolution
+
+            var col = Int(floor(x0))
+            var row = Int(floor(y0))
+            let endCol = Int(floor(x1))
+            let endRow = Int(floor(y1))
+            markCell(col: col, rowFromBottom: row, occupied: occupied)
+            guard col != endCol || row != endRow else { return }
+
+            let dx = x1 - x0
+            let dy = y1 - y0
+            let stepX = dx > 0 ? 1 : (dx < 0 ? -1 : 0)
+            let stepY = dy > 0 ? 1 : (dy < 0 ? -1 : 0)
+            let tDeltaX = dx != 0 ? abs(1.0 / dx) : Double.infinity
+            let tDeltaY = dy != 0 ? abs(1.0 / dy) : Double.infinity
+            var tMaxX: Double = if dx > 0 {
+                (Double(col + 1) - x0) / dx
+            } else if dx < 0 {
+                (Double(col) - x0) / dx
+            } else {
+                Double.infinity
             }
+            var tMaxY: Double = if dy > 0 {
+                (Double(row + 1) - y0) / dy
+            } else if dy < 0 {
+                (Double(row) - y0) / dy
+            } else {
+                Double.infinity
+            }
+
+            let maxSteps = abs(endCol - col) + abs(endRow - row) + 2
+            var steps = 0
+            while (col != endCol || row != endRow) && steps < maxSteps {
+                steps += 1
+                if abs(tMaxX - tMaxY) <= 1e-9 {
+                    // Exact corner crossing: mark both adjacent cells to keep walls 4-connected.
+                    if stepX != 0 { markCell(col: col + stepX, rowFromBottom: row, occupied: occupied) }
+                    if stepY != 0 { markCell(col: col, rowFromBottom: row + stepY, occupied: occupied) }
+                    col += stepX
+                    row += stepY
+                    tMaxX += tDeltaX
+                    tMaxY += tDeltaY
+                } else if tMaxX < tMaxY {
+                    col += stepX
+                    tMaxX += tDeltaX
+                } else {
+                    row += stepY
+                    tMaxY += tDeltaY
+                }
+                markCell(col: col, rowFromBottom: row, occupied: occupied)
+            }
+            markCell(col: endCol, rowFromBottom: endRow, occupied: occupied)
         }
 
         func rasterizeTriangle2D(_ a: SIMD2<Double>, _ b: SIMD2<Double>, _ c: SIMD2<Double>, occupied: Bool) {

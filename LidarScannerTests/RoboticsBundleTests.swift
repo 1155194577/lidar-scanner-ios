@@ -289,6 +289,55 @@ final class RoboticsBundleTests: XCTestCase {
         XCTAssertEqual(grid.pixel(atWorldX: 1.0, y: 0.0), RoboticsBundle.GridValue.unknown)
     }
 
+    func testDiagonalWallLeavesNoFourConnectedCornerLeak() throws {
+        // 2m x 2m floor split diagonally by a thin vertical wall from (0, 0) to (2, 2).
+        let floorTris = [
+            RoboticsBundle.Triangle(a: [0, 0, 0], b: [2, 0, 0], c: [2, 2, 0]),
+            RoboticsBundle.Triangle(a: [0, 0, 0], b: [2, 2, 0], c: [0, 2, 0])
+        ]
+        // Slightly offset so the diagonal clips cell corners by tiny fractions of a cell.
+        let diagonalWall = [
+            RoboticsBundle.Triangle(a: [0.01, 0.0, 0.0], b: [2.0, 1.99, 0.0], c: [2.0, 1.99, 1.5]),
+            RoboticsBundle.Triangle(a: [0.01, 0.0, 0.0], b: [2.0, 1.99, 1.5], c: [0.01, 0.0, 1.5])
+        ]
+        let grid = try RoboticsBundle.buildOccupancyGrid(
+            leveledTriangles: floorTris + diagonalWall,
+            options: RoboticsBundle.Options(resolutionMeters: 0.10, paddingCells: 0)
+        )
+
+        // Verify via 4-connected BFS that a robot cannot cross from (0.2, 1.8) to (1.8, 0.2) through free cells.
+        func gridCoord(_ x: Double, _ y: Double) -> (Int, Int) {
+            let col = Int(floor((x - grid.originX) / grid.resolution))
+            let rowFromBottom = Int(floor((y - grid.originY) / grid.resolution))
+            return (col, (grid.height - 1) - rowFromBottom)
+        }
+        let start = gridCoord(0.2, 1.8)
+        let goal = gridCoord(1.8, 0.2)
+        XCTAssertEqual(grid.pixels[start.1 * grid.width + start.0], RoboticsBundle.GridValue.free)
+        XCTAssertEqual(grid.pixels[goal.1 * grid.width + goal.0], RoboticsBundle.GridValue.free)
+
+        var visited = Set<Int>([start.1 * grid.width + start.0])
+        var queue = [start]
+        var reachedGoal = false
+        while !queue.isEmpty {
+            let (c, r) = queue.removeFirst()
+            if c == goal.0 && r == goal.1 {
+                reachedGoal = true
+                break
+            }
+            for (dc, dr) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                let nc = c + dc
+                let nr = r + dr
+                guard nc >= 0, nc < grid.width, nr >= 0, nr < grid.height else { continue }
+                let idx = nr * grid.width + nc
+                guard !visited.contains(idx), grid.pixels[idx] == RoboticsBundle.GridValue.free else { continue }
+                visited.insert(idx)
+                queue.append((nc, nr))
+            }
+        }
+        XCTAssertFalse(reachedGoal, "Diagonal wall must block 4-connected traversal across the room")
+    }
+
     func testSanitizedIdentifierHandlesLeadingDigitsAndPunctuation() {
         XCTAssertEqual(RoboticsBundle.sanitizedIdentifier("2026-12-20 Room!"), "room_2026_12_20_Room")
         XCTAssertEqual(RoboticsBundle.sanitizedIdentifier("   "), "room_scene")
