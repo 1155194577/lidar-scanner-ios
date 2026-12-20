@@ -462,8 +462,19 @@ export async function mountShowcase(section) {
     if (dockEl) dockEl.inert = !enabled;
     if (railEl) railEl.inert = enabled;
     if (beatsEl) beatsEl.inert = enabled;
+    if (enabled) {
+      const stageRect = stage.getBoundingClientRect();
+      if (stageRect.top > 2 || stageRect.bottom < window.innerHeight - 2) {
+        stage.scrollIntoView({ block: 'start', behavior: 'instant' });
+      }
+    }
     if (restoreFocus && enabled && focusInBeatsOrRail) (lightButtons[0] || exitBtn || orbitToggleBtn)?.focus({ preventScroll: true });
-    if (restoreFocus && !enabled && focusInDock) orbitToggleBtn?.focus({ preventScroll: true });
+    if (restoreFocus && !enabled && focusInDock) {
+      const toggleRect = orbitToggleBtn?.getBoundingClientRect();
+      const toggleVisible = Boolean(toggleRect && toggleRect.top >= 0 && toggleRect.bottom <= window.innerHeight);
+      const exitTarget = toggleVisible ? orbitToggleBtn : (unlockBtn || orbitToggleBtn);
+      exitTarget?.focus({ preventScroll: true });
+    }
     if (orbitToggleBtn) {
       orbitToggleBtn.textContent = enabled ? 'Exit orbit ×' : 'Explore 3D ↗';
       orbitToggleBtn.setAttribute('aria-pressed', String(enabled));
