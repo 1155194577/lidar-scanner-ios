@@ -553,12 +553,12 @@ enum RoboticsBundle {
             }
         }
 
-        // Incorporate LiDAR points when available (e.g. from .lidarpoints sidecar).
+        // Incorporate LiDAR points when available.
         for pt in leveledPoints where isFiniteVec(pt.position) {
             let z = pt.position.z
             let x = Double(pt.position.x)
             let y = Double(pt.position.y)
-            if pt.classification == floorClassID || (z >= floorMin && z <= floorMax) {
+            if z >= floorMin && z <= floorMax {
                 rasterizeWorldPoint(x: x, y: y, occupied: false)
             }
             if pt.classification != floorClassID && pt.classification != ceilingClassID && z >= obsMin && z <= obsMax {

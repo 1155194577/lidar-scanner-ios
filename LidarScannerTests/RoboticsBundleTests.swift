@@ -270,6 +270,25 @@ final class RoboticsBundleTests: XCTestCase {
         }
     }
 
+    func testLowerSplitLevelFloorPointsAreNotMarkedFreeAtCurrentLevel() throws {
+        // Upper floor sits at z = 0 in x in [-1, 0]; a lower landing has floor-classified points at z = -0.8 in x in [0.5, 1.5].
+        let upperFloor = [
+            RoboticsBundle.Triangle(a: [-1, -1, 0], b: [0, -1, 0], c: [0, 1, 0]),
+            RoboticsBundle.Triangle(a: [-1, -1, 0], b: [0, 1, 0], c: [-1, 1, 0])
+        ]
+        let lowerFloorPoints = [
+            RoboticsBundle.Point(position: [1.0, 0.0, -0.8], classification: 2),
+            RoboticsBundle.Point(position: [1.2, 0.2, -0.8], classification: 2)
+        ]
+        let grid = try RoboticsBundle.buildOccupancyGrid(
+            leveledTriangles: upperFloor,
+            leveledPoints: lowerFloorPoints,
+            options: RoboticsBundle.Options(resolutionMeters: 0.10)
+        )
+        XCTAssertEqual(grid.pixel(atWorldX: -0.5, y: 0.0), RoboticsBundle.GridValue.free)
+        XCTAssertEqual(grid.pixel(atWorldX: 1.0, y: 0.0), RoboticsBundle.GridValue.unknown)
+    }
+
     func testSanitizedIdentifierHandlesLeadingDigitsAndPunctuation() {
         XCTAssertEqual(RoboticsBundle.sanitizedIdentifier("2026-12-20 Room!"), "room_2026_12_20_Room")
         XCTAssertEqual(RoboticsBundle.sanitizedIdentifier("   "), "room_scene")
