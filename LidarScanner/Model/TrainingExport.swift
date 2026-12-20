@@ -38,7 +38,8 @@ enum TrainingExport {
     /// Writes images/, transforms.json, sparse_points.ply (when feature points exist) and README.txt.
     /// Keeps only the largest pose segment and frames whose JPEG was written, at most `maxFrames`.
     @discardableResult
-    static func nerfstudio(fromRecording zip: URL, to output: URL, maxFrames: Int? = nil) async throws -> Result {
+    static func nerfstudio(fromRecording zip: URL, to output: URL, maxFrames: Int? = nil,
+                           beforeFrame: (@Sendable () async throws -> Void)? = nil) async throws -> Result {
         let files = FileManager.default
         let work = files.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         defer { try? files.removeItem(at: work) }
@@ -55,7 +56,7 @@ enum TrainingExport {
         // First pass: index the frames without ever holding the whole metadata file in memory.
         var infos: [FrameInfo] = []
         var written = 0
-        try forEachFrame(in: metadataURL) { frame in
+        try await forEachFrame(in: metadataURL, beforeFrame: beforeFrame) { frame in
             try Task.checkCancellation()
             let imageIndex = frame.imageWritten ? written : -1
             if frame.imageWritten { written += 1 }
@@ -72,7 +73,7 @@ enum TrainingExport {
         let wanted = Set(selection.frames.map(\.index))
         var kept: [Int: SensorFrame] = [:]
         var ordinal = 0
-        try forEachFrame(in: metadataURL) { frame in
+        try await forEachFrame(in: metadataURL, beforeFrame: beforeFrame) { frame in
             try Task.checkCancellation()
             if wanted.contains(ordinal) { kept[ordinal] = frame }
             ordinal += 1
@@ -98,6 +99,7 @@ enum TrainingExport {
         var seenPoints = Set<UInt64>()
         var points: [[Float]] = []
         for info in selection.frames {
+            try await beforeFrame?()
             try Task.checkCancellation()
             guard let frame = kept[info.index] else { continue }
             let pose = trainingPose(frame.pose, exifOrientation: frame.imageOrientation)
@@ -285,7 +287,8 @@ enum TrainingExport {
     }
 
     /// Reads metadata.jsonl line by line, so a long recording never has to fit in memory.
-    private static func forEachFrame(in url: URL, _ body: (SensorFrame) throws -> Void) throws {
+    private static func forEachFrame(in url: URL, beforeFrame: (@Sendable () async throws -> Void)?,
+                                     _ body: (SensorFrame) throws -> Void) async throws {
         guard let input = try? FileHandle(forReadingFrom: url) else {
             throw RecordingFileError.missingOutput("metadata.jsonl")
         }
@@ -296,6 +299,7 @@ enum TrainingExport {
             pending.append(chunk)
             var start = pending.startIndex
             while let end = pending[start...].firstIndex(of: 0x0a) {
+                try await beforeFrame?()
                 try body(decoder.decode(SensorFrame.self, from: pending[start..<end]))
                 start = pending.index(after: end)
             }

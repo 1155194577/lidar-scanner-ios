@@ -117,6 +117,8 @@ final class NativeBrushBackend: BrushTrainingBackend, @unchecked Sendable {
 
 @MainActor
 final class GaussianSplatTrainer: ObservableObject {
+    typealias Export = @Sendable (URL, URL, Int, @escaping @Sendable () async throws -> Void) async throws -> Void
+
     @Published private(set) var isRunning = false
     @Published private(set) var isPaused = false
     @Published private(set) var safetyDecision: GaussianSplatSafetyDecision = .running(throttleMs: 0)
@@ -127,7 +129,7 @@ final class GaussianSplatTrainer: ObservableObject {
     private let capabilityCheck: () -> String?
     private let makeBackend: () -> any BrushTrainingBackend
     private let safetyMonitor: GaussianSplatSafetyMonitor
-    private let export: @Sendable (URL, URL, Int) async throws -> Void
+    private let export: Export
     private let temporaryDirectory: URL
     private var backend: (any BrushTrainingBackend)?
     private var task: Task<BrushTrainingOutcome, Never>?
@@ -141,8 +143,9 @@ final class GaussianSplatTrainer: ObservableObject {
          backendFactory: (@MainActor () -> any BrushTrainingBackend)? = nil,
          safetyMonitor: GaussianSplatSafetyMonitor? = nil,
          temporaryDirectory: URL = FileManager.default.temporaryDirectory,
-         export: @escaping @Sendable (URL, URL, Int) async throws -> Void = { recording, dataset, maxFrames in
-             try await TrainingExport.nerfstudio(fromRecording: recording, to: dataset, maxFrames: maxFrames)
+         export: @escaping Export = { recording, dataset, maxFrames, beforeFrame in
+             try await TrainingExport.nerfstudio(fromRecording: recording, to: dataset, maxFrames: maxFrames,
+                                                 beforeFrame: beforeFrame)
          }) {
         self.store = store
         self.capabilityCheck = capabilityCheck
@@ -243,7 +246,9 @@ final class GaussianSplatTrainer: ObservableObject {
         do {
             try await waitUntilRunnable()
             try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
-            try await export(recording, dataset, Int(config.maxFrames))
+            try await export(recording, dataset, Int(config.maxFrames)) {
+                try await self.waitUntilRunnable()
+            }
             try await waitUntilRunnable()
             let result = await backend.train(dataset: dataset, output: output, config: config) { [weak self] update in
                 Task { @MainActor in

@@ -125,8 +125,56 @@ final class GaussianSplatTrainerTests: XCTestCase {
         }
     }
 
+    func testPauseBlocksDatasetFrameUntilResumed() async throws {
+        let enteredExport = expectation(description: "Entered dataset export")
+        let approachedFrame = expectation(description: "Approached the next frame while paused")
+        let wroteFrame = expectation(description: "Wrote the frame after resuming")
+        let gate = FrameGate()
+
+        try await withTrainer(payload: Data("ply".utf8), beforeExportFrame: {
+            enteredExport.fulfill()
+            await gate.wait()
+            approachedFrame.fulfill()
+        }, afterExportFrame: {
+            await gate.recordFrame()
+            wroteFrame.fulfill()
+        }) { trainer, _, work, config in
+            let task = Task { await trainer.train(recording: work.appendingPathComponent("recording.zip"), config: config) }
+            await fulfillment(of: [enteredExport], timeout: 3)
+            trainer.pause()
+            await gate.open()
+            await fulfillment(of: [approachedFrame], timeout: 3)
+            try await Task.sleep(for: .milliseconds(150))
+            let didWriteWhilePaused = await gate.didWriteFrame
+            XCTAssertFalse(didWriteWhilePaused)
+            trainer.resume()
+            await fulfillment(of: [wroteFrame], timeout: 3)
+            guard case .success = await task.value else { return XCTFail("Training did not resume") }
+        }
+    }
+
+    private actor FrameGate {
+        var continuation: CheckedContinuation<Void, Never>?
+        var isOpen = false
+        private(set) var didWriteFrame = false
+
+        func wait() async {
+            if !isOpen { await withCheckedContinuation { continuation = $0 } }
+        }
+
+        func open() {
+            isOpen = true
+            continuation?.resume()
+            continuation = nil
+        }
+
+        func recordFrame() { didWriteFrame = true }
+    }
+
     private func withTrainer(payload: Data?, injectStore: Bool = true, center: NotificationCenter = NotificationCenter(),
                              onTrain: @escaping @Sendable () async -> Void = {},
+                             beforeExportFrame: @escaping @Sendable () async -> Void = {},
+                             afterExportFrame: @escaping @Sendable () async -> Void = {},
                              test: (GaussianSplatTrainer, ScanStore, URL, GaussianSplatConfig) async throws -> Void) async throws {
         let files = FileManager.default
         let root = files.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -139,7 +187,10 @@ final class GaussianSplatTrainerTests: XCTestCase {
         let trainer = GaussianSplatTrainer(store: injectStore ? store : nil, capabilityCheck: { nil },
                                           backendFactory: { TestBackend(payload: payload, onTrain: onTrain) },
                                           safetyMonitor: monitor, temporaryDirectory: work,
-                                          export: { _, dataset, _ in
+                                          export: { _, dataset, _, beforeFrame in
+                                              await beforeExportFrame()
+                                              try await beforeFrame()
+                                              await afterExportFrame()
                                               try FileManager.default.createDirectory(at: dataset, withIntermediateDirectories: true)
                                           })
         try await test(trainer, store, work, config)

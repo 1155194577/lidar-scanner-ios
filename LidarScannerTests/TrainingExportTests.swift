@@ -193,7 +193,7 @@ final class TrainingExportTests: XCTestCase {
         let other = CameraIntrinsics(fx: 500, fy: 500, cx: 100, cy: 100, width: 200, height: 200)
         let document = try json([frame("images/000000.jpg"), frame("images/000001.jpg", intrinsics: other)])
         XCTAssertNil(document["fl_x"], "no top-level intrinsics when frames disagree")
-        XCTAssertEqual(document["camera_model"] as? String, "PINHOLE")
+        XCTAssertEqual(document["camera_model"] as? String, "OPENCV")
         let frames = try entries(document)
         XCTAssertEqual((frames[0]["fl_x"] as? NSNumber)?.doubleValue, 1000)
         XCTAssertEqual((frames[0]["h"] as? NSNumber)?.intValue, 720)
