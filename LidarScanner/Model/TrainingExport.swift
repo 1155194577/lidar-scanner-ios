@@ -38,11 +38,12 @@ enum TrainingExport {
     /// Writes images/, transforms.json, sparse_points.ply (when feature points exist) and README.txt.
     /// Keeps only the largest pose segment and frames whose JPEG was written, at most `maxFrames`.
     @discardableResult
-    static func nerfstudio(fromRecording zip: URL, to output: URL, maxFrames: Int? = nil) async throws -> Result {
+    static func nerfstudio(fromRecording zip: URL, to output: URL, maxFrames: Int? = nil,
+                           beforeFrame: (@Sendable () async throws -> Void)? = nil) async throws -> Result {
         let files = FileManager.default
         let work = files.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         defer { try? files.removeItem(at: work) }
-        try RecordingUnzip.extract(zip, to: work)
+        try RecordingUnzip.extract(zip, to: work, shouldExtract: isTrainingEntry)
 
         // A recording is zipped from its working directory, so the bundle may sit one level down.
         let bundle = try bundleRoot(in: work)
@@ -55,7 +56,8 @@ enum TrainingExport {
         // First pass: index the frames without ever holding the whole metadata file in memory.
         var infos: [FrameInfo] = []
         var written = 0
-        try forEachFrame(in: metadataURL) { frame in
+        try await forEachFrame(in: metadataURL, beforeFrame: beforeFrame) { frame in
+            try Task.checkCancellation()
             let imageIndex = frame.imageWritten ? written : -1
             if frame.imageWritten { written += 1 }
             infos.append(FrameInfo(index: infos.count, imageIndex: imageIndex, segment: frame.poseSegment,
@@ -71,7 +73,8 @@ enum TrainingExport {
         let wanted = Set(selection.frames.map(\.index))
         var kept: [Int: SensorFrame] = [:]
         var ordinal = 0
-        try forEachFrame(in: metadataURL) { frame in
+        try await forEachFrame(in: metadataURL, beforeFrame: beforeFrame) { frame in
+            try Task.checkCancellation()
             if wanted.contains(ordinal) { kept[ordinal] = frame }
             ordinal += 1
         }
@@ -96,6 +99,7 @@ enum TrainingExport {
         var seenPoints = Set<UInt64>()
         var points: [[Float]] = []
         for info in selection.frames {
+            try await beforeFrame?()
             try Task.checkCancellation()
             guard let frame = kept[info.index] else { continue }
             let pose = trainingPose(frame.pose, exifOrientation: frame.imageOrientation)
@@ -171,7 +175,7 @@ enum TrainingExport {
     static func transformsJSON(frames: [TrainingFrame]) throws -> Data {
         guard let first = frames.first else { throw RecordingFileError.incompleteMetadata }
         let perFrame = frames.contains { $0.intrinsics != first.intrinsics }
-        var document: [String: Any] = ["camera_model": "PINHOLE"]
+        var document: [String: Any] = ["camera_model": "OPENCV"]
         if !perFrame { document.merge(intrinsicsFields(first.intrinsics)) { _, new in new } }
         document["frames"] = frames.map { frame in
             var entry: [String: Any] = [
@@ -234,7 +238,7 @@ enum TrainingExport {
             "Sensor Recording training export",
             "",
             "\(frameCount) of \(totalFrames) frames (pose segment \(segment)). Images are upright JPEGs",
-            "in images/; transforms.json is a nerfstudio dataset with camera_model PINHOLE."
+            "in images/; transforms.json is a nerfstudio dataset with camera_model OPENCV and no distortion."
         ]
         if let summary {
             lines.append("Source recording: \(summary.imageWidth)×\(summary.imageHeight), "
@@ -258,6 +262,17 @@ enum TrainingExport {
 
     // MARK: - Streaming
 
+    private static func isTrainingEntry(_ name: String) -> Bool {
+        let parts = name.split(separator: "/").filter { $0 != "." }
+        guard let filename = parts.last else { return false }
+        if parts.count <= 2, filename == "metadata.jsonl" || filename == RecordingBundleWriter.summaryFilename {
+            return true
+        }
+        return (2...3).contains(parts.count)
+            && parts[parts.count - 2] == RecordingBundleWriter.framesFilename
+            && filename.hasSuffix(".jpg")
+    }
+
     /// The extracted bundle root: the directory itself, or its single top-level folder when the
     /// ZIP was made from the recording's working directory.
     private static func bundleRoot(in work: URL) throws -> URL {
@@ -272,7 +287,8 @@ enum TrainingExport {
     }
 
     /// Reads metadata.jsonl line by line, so a long recording never has to fit in memory.
-    private static func forEachFrame(in url: URL, _ body: (SensorFrame) throws -> Void) throws {
+    private static func forEachFrame(in url: URL, beforeFrame: (@Sendable () async throws -> Void)?,
+                                     _ body: (SensorFrame) throws -> Void) async throws {
         guard let input = try? FileHandle(forReadingFrom: url) else {
             throw RecordingFileError.missingOutput("metadata.jsonl")
         }
@@ -283,6 +299,7 @@ enum TrainingExport {
             pending.append(chunk)
             var start = pending.startIndex
             while let end = pending[start...].firstIndex(of: 0x0a) {
+                try await beforeFrame?()
                 try body(decoder.decode(SensorFrame.self, from: pending[start..<end]))
                 start = pending.index(after: end)
             }

@@ -1,7 +1,52 @@
+import UIKit
 import XCTest
 @testable import LidarScanner
 
 final class TrainingExportTests: XCTestCase {
+    func testNerfstudioIgnoresCorruptDepthEntries() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let depth = Data("unused depth stream".utf8)
+        let zip = try makeRecording(in: root, extraEntries: [
+            .init(name: "Recording/depth.raw", data: depth)
+        ])
+        var archive = try Data(contentsOf: zip)
+        let depthPayload = try XCTUnwrap(archive.range(of: depth))
+        archive[depthPayload.lowerBound] ^= 1
+        try archive.write(to: zip)
+        XCTAssertThrowsError(try RecordingUnzip.extract(zip, to: root.appendingPathComponent("Full"))) {
+            guard case RecordingUnzip.ExtractError.corrupt(let detail) = $0 else {
+                return XCTFail("Expected corrupt depth payload, got \($0)")
+            }
+            XCTAssertTrue(detail.contains("depth.raw"))
+        }
+
+        let output = root.appendingPathComponent("Training")
+        let result = try await TrainingExport.nerfstudio(fromRecording: zip, to: output)
+        XCTAssertEqual(result.frameCount, 1)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: output.appendingPathComponent("images/000000.jpg").path))
+    }
+
+    private func makeRecording(in root: URL, extraEntries: [SpaceScanUpright.Entry] = []) throws -> URL {
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 8, height: 8)).image { context in
+            context.fill(CGRect(x: 0, y: 0, width: 8, height: 8))
+        }
+        let frame = SensorFrame(timestamp: 10, unixTime: 10, elapsedSeconds: 0,
+                                pose: HouseCapture.identityToZone, intrinsics: intrinsics, imageOrientation: 1,
+                                trackingState: "normal", worldMapping: "mapped",
+                                exposureDurationSeconds: 0.01, exposureOffset: 0, depthOffset: 0,
+                                depthBytes: 0, depthConfidenceBytes: 0, gps: nil)
+        var metadata = try JSONEncoder().encode(frame)
+        metadata.append(0x0a)
+        let zip = root.appendingPathComponent("recording.zip")
+        try SpaceScanUpright.storedArchive([
+            .init(name: "Recording/metadata.jsonl", data: metadata),
+            .init(name: "Recording/frames/000000.jpg", data: try XCTUnwrap(image.jpegData(compressionQuality: 0.9)))
+        ] + extraEntries).write(to: zip)
+        return zip
+    }
+
     // MARK: - Segment and subsample selection
 
     private func info(_ index: Int, segment: Int, elapsed: Double,
@@ -87,7 +132,7 @@ final class TrainingExportTests: XCTestCase {
 
     func testTransformsJSONSharesIntrinsicsAtTopLevel() throws {
         let document = try json([frame("images/000000.jpg"), frame("images/000001.jpg")])
-        XCTAssertEqual(document["camera_model"] as? String, "PINHOLE")
+        XCTAssertEqual(document["camera_model"] as? String, "OPENCV")
         XCTAssertEqual((document["fl_x"] as? NSNumber)?.doubleValue, 1000)
         XCTAssertEqual((document["fl_y"] as? NSNumber)?.doubleValue, 900)
         XCTAssertEqual((document["cx"] as? NSNumber)?.doubleValue, 480)
@@ -148,7 +193,7 @@ final class TrainingExportTests: XCTestCase {
         let other = CameraIntrinsics(fx: 500, fy: 500, cx: 100, cy: 100, width: 200, height: 200)
         let document = try json([frame("images/000000.jpg"), frame("images/000001.jpg", intrinsics: other)])
         XCTAssertNil(document["fl_x"], "no top-level intrinsics when frames disagree")
-        XCTAssertEqual(document["camera_model"] as? String, "PINHOLE")
+        XCTAssertEqual(document["camera_model"] as? String, "OPENCV")
         let frames = try entries(document)
         XCTAssertEqual((frames[0]["fl_x"] as? NSNumber)?.doubleValue, 1000)
         XCTAssertEqual((frames[0]["h"] as? NSNumber)?.intValue, 720)

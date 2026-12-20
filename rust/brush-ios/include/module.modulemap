@@ -1,0 +1,4 @@
+module BrushCore {
+    header "BrushBridge.h"
+    export *
+}
