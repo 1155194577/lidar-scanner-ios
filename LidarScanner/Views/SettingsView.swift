@@ -16,21 +16,6 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section {
-                    Button {
-                        showsMarketplace = true
-                    } label: {
-                        LabeledContent {
-                            Text("\(featureStore.enabledModules.count) enabled")
-                                .foregroundStyle(.secondary)
-                        } label: {
-                            Label("Feature Marketplace", systemImage: "square.grid.2x2")
-                        }
-                    }
-                    .accessibilityIdentifier("settingsMarketplaceButton")
-                } footer: {
-                    Text("Enable or disable optional scanning, printing, sensor, and export features. Only settings for enabled modules are shown below.")
-                }
                 if featureStore.isEnabled(.print3D) || featureStore.isEnabled(.photoPrint) || featureStore.isEnabled(.faceScan) {
                     Section {
                         TextField("Print server URL", text: $printBaseURL)
@@ -115,6 +100,21 @@ struct SettingsView: View {
                     } footer: {
                         Text("Upload to Cloudflare sends scans and recordings to your private storage bucket. Download links are signed and expire after 7 days. The upload token is kept in the Keychain.")
                     }
+                }
+                Section {
+                    Button {
+                        showsMarketplace = true
+                    } label: {
+                        LabeledContent {
+                            Text("\(featureStore.enabledModules.count) enabled")
+                                .foregroundStyle(.secondary)
+                        } label: {
+                            Label("Feature Marketplace", systemImage: "square.grid.2x2")
+                        }
+                    }
+                    .accessibilityIdentifier("settingsMarketplaceButton")
+                } footer: {
+                    Text("Enable or disable optional scanning, printing, sensor, and export features. Only settings for enabled modules are shown above.")
                 }
             }
             .navigationTitle("Settings")
