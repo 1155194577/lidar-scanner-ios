@@ -125,14 +125,14 @@ function lerpColor(out, hexA, hexB, alpha) {
 }
 
 function sunDirection(azDeg, elDeg, radius = 11) {
-  const az = MathUtils.degToRad(azDeg);
+  // Clamp azimuth to [70°, 172°] so cos(az) sweeps monotonically across the -Z window wall with sin(az) > 0.
+  const az = MathUtils.degToRad(MathUtils.clamp(azDeg, 70, 172));
   const el = MathUtils.degToRad(elDeg);
-  // Window wall is along Z = -2.4, so sun shines from -Z toward +Z.
   const horiz = Math.cos(el) * radius;
   return new Vector3(
     Math.cos(az) * horiz,
     Math.sin(el) * radius,
-    -Math.abs(Math.sin(az) * horiz) - 2.2,
+    -Math.sin(az) * horiz - 2.2,
   );
 }
 
