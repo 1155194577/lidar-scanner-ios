@@ -9,7 +9,10 @@ import Vision
 /// decoder: triplanes + points -> density).
 enum OnDeviceTripoSR {
     static let enabledKey = "onDevicePhotoPrint"
-    static var isEnabled: Bool { UserDefaults.standard.bool(forKey: enabledKey) }
+    static var isEnabled: Bool {
+        FeatureConfiguration(userDefaults: .standard).isEnabled(.offlinePhotoPrint)
+            && UserDefaults.standard.bool(forKey: enabledKey)
+    }
     static var isAvailable: Bool { isEnabled && OnDeviceModelStore.isInstalled }
 
     static let imageSize = 512

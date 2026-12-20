@@ -60,6 +60,42 @@ final class LidarScannerUITests: XCTestCase {
         XCTAssertTrue(record.isHittable)
     }
 
+    func testFeatureMarketplaceMinimalDefaultAddPresetAndPersist() {
+        let app = launch(["-UITestResetFeatures"])
+        XCTAssertTrue(app.navigationBars["LiDAR Scanner"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["roomScanButton"].exists)
+        XCTAssertTrue(app.buttons["objectScanButton"].exists)
+        XCTAssertTrue(app.buttons["myScansLink"].exists)
+        XCTAssertTrue(app.buttons["featureMarketplaceButton"].exists)
+        XCTAssertFalse(app.buttons["photoPrintButton"].exists)
+        XCTAssertFalse(app.buttons["sensorRecordButton"].exists)
+
+        app.buttons["featureMarketplaceButton"].tap()
+        XCTAssertTrue(app.navigationBars["Feature Marketplace"].waitForExistence(timeout: 5))
+        let sensorToggle = app.buttons["marketplaceToggle-sensorRecording"]
+        homeScrollTo(sensorToggle, in: app)
+        XCTAssertTrue(sensorToggle.isHittable)
+        sensorToggle.tap()
+        app.buttons["marketplaceDoneButton"].tap()
+
+        XCTAssertTrue(app.buttons["sensorRecordButton"].waitForExistence(timeout: 5))
+
+        app.terminate()
+        let relaunched = launch(["-UITestPreserveFeatures"])
+        XCTAssertTrue(relaunched.buttons["sensorRecordButton"].waitForExistence(timeout: 10))
+        XCTAssertFalse(relaunched.buttons["photoPrintButton"].exists)
+
+        relaunched.buttons["marketplaceToolbarButton"].tap()
+        XCTAssertTrue(relaunched.navigationBars["Feature Marketplace"].waitForExistence(timeout: 5))
+        let printingPreset = relaunched.buttons["preset-printing3D"]
+        XCTAssertTrue(printingPreset.waitForExistence(timeout: 5))
+        printingPreset.tap()
+        relaunched.buttons["marketplaceDoneButton"].tap()
+
+        XCTAssertTrue(relaunched.buttons["photoPrintButton"].waitForExistence(timeout: 5))
+        XCTAssertFalse(relaunched.buttons["sensorRecordButton"].exists)
+    }
+
     func testHomeRowsRemainTappableWithRunningPrint() throws {
         try assertHomeRowsRemainTappableWithPrint(finished: false)
     }

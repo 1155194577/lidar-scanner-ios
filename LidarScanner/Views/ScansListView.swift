@@ -25,6 +25,7 @@ struct ScansListView: View {
     }
 
     @EnvironmentObject private var store: ScanStore
+    @EnvironmentObject private var featureStore: FeatureStore
     @EnvironmentObject private var printJobs: PrintJobManager
     @AppStorage(CloudflareStorageService.baseURLKey) private var storageBaseURL = CloudflareStorageService.defaultBaseURL
     @State private var selectedScan: ScanFile?
@@ -139,14 +140,16 @@ struct ScansListView: View {
             Text(error?.message ?? "")
         }
         .toolbar {
-            ToolbarItem(placement: .navigationBarTrailing) {
-                NavigationLink {
-                    ManageUploadsView()
-                } label: {
-                    Label("Cloudflare Uploads", systemImage: "icloud")
+            if featureStore.isEnabled(.cloudShare) {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    NavigationLink {
+                        ManageUploadsView()
+                    } label: {
+                        Label("Cloudflare Uploads", systemImage: "icloud")
+                    }
+                    .accessibilityIdentifier("manageUploadsButton")
+                    .disabled(pendingUpload != nil)
                 }
-                .accessibilityIdentifier("manageUploadsButton")
-                .disabled(pendingUpload != nil)
             }
         }
     }
@@ -178,15 +181,17 @@ struct ScansListView: View {
                     ShareLink(item: scan.url) {
                         Label("Share ZIP", systemImage: "square.and.arrow.up")
                     }
-                    Button {
-                        pendingExport = .training(scan)
-                    } label: {
-                        Label("Export for Training", systemImage: "square.and.arrow.down")
-                    }
-                    Button {
-                        pendingExport = .houseCapture(scan)
-                    } label: {
-                        Label("Export House-Capture Session", systemImage: "house.and.flag")
+                    if featureStore.isEnabled(.trainingExport) {
+                        Button {
+                            pendingExport = .training(scan)
+                        } label: {
+                            Label("Export for Training", systemImage: "square.and.arrow.down")
+                        }
+                        Button {
+                            pendingExport = .houseCapture(scan)
+                        } label: {
+                            Label("Export House-Capture Session", systemImage: "house.and.flag")
+                        }
                     }
                     Divider()
                     Button(role: .destructive) {
@@ -208,12 +213,16 @@ struct ScansListView: View {
                     } label: {
                         Label("Share without GPS", systemImage: "location.slash")
                     }
-                    Button {
-                        splatRecording = scan
-                    } label: {
-                        Label("Train Gaussian Splat (Brush)", systemImage: "sparkles")
+                    if featureStore.isEnabled(.trainingExport) {
+                        Button {
+                            splatRecording = scan
+                        } label: {
+                            Label("Train Gaussian Splat (Brush)", systemImage: "sparkles")
+                        }
                     }
-                    uploadButton(for: scan)
+                    if featureStore.isEnabled(.cloudShare) {
+                        uploadButton(for: scan)
+                    }
                 } label: {
                     Image(systemName: "ellipsis.circle")
                         .foregroundStyle(Color.accentColor)
@@ -230,15 +239,17 @@ struct ScansListView: View {
                 .buttonStyle(.borderless)
                 .accessibilityLabel("Share PLY")
             } else if scan.kind.isMeshScan {
-                Button {
-                    startPrint(scan)
-                } label: {
-                    Image(systemName: "printer")
-                        .foregroundStyle(Color.accentColor)
+                if featureStore.isEnabled(.print3D) {
+                    Button {
+                        startPrint(scan)
+                    } label: {
+                        Image(systemName: "printer")
+                            .foregroundStyle(Color.accentColor)
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel("Print")
+                    .accessibilityIdentifier("print-\(scan.name)")
                 }
-                .buttonStyle(.borderless)
-                .accessibilityLabel("Print")
-                .accessibilityIdentifier("print-\(scan.name)")
 
                 Menu {
                     ShareLink(item: scan.url) {
@@ -254,12 +265,14 @@ struct ScansListView: View {
                     } label: {
                         Label("Export as STL (Fill Holes)", systemImage: "arrow.down.to.line.compact")
                     }
-                    Menu {
-                        ForEach(PointCloudFormat.allCases, id: \.self) { format in
-                            Button(format.title) { pendingExport = .pointCloud(scan, format) }
+                    if featureStore.isEnabled(.trainingExport) {
+                        Menu {
+                            ForEach(PointCloudFormat.allCases, id: \.self) { format in
+                                Button(format.title) { pendingExport = .pointCloud(scan, format) }
+                            }
+                        } label: {
+                            Label("Export Point Cloud", systemImage: "point.3.connected.trianglepath.dotted")
                         }
-                    } label: {
-                        Label("Export Point Cloud", systemImage: "point.3.connected.trianglepath.dotted")
                     }
                     if scan.kind == .room || scan.kind == .space {
                         Button {
@@ -268,7 +281,9 @@ struct ScansListView: View {
                             Label("Export for Robotics", systemImage: "cpu")
                         }
                     }
-                    uploadButton(for: scan)
+                    if featureStore.isEnabled(.cloudShare) {
+                        uploadButton(for: scan)
+                    }
                     Divider()
                     Button(role: .destructive) {
                         delete([scan])
@@ -287,7 +302,9 @@ struct ScansListView: View {
                     ShareLink(item: scan.url) {
                         Label("Share STL", systemImage: "square.and.arrow.up")
                     }
-                    uploadButton(for: scan)
+                    if featureStore.isEnabled(.cloudShare) {
+                        uploadButton(for: scan)
+                    }
                     Divider()
                     Button(role: .destructive) {
                         delete([scan])
@@ -304,7 +321,7 @@ struct ScansListView: View {
             }
         }
         .contextMenu {
-            if scan.kind == .record {
+            if scan.kind == .record && featureStore.isEnabled(.trainingExport) {
                 Button {
                     splatRecording = scan
                 } label: {
@@ -418,6 +435,7 @@ private enum RoomPlanExportFormat {
 private struct ScanDetailView: View {
     let scan: ScanFile
     @EnvironmentObject private var store: ScanStore
+    @EnvironmentObject private var featureStore: FeatureStore
     @Environment(\.dismiss) private var dismiss
     @AppStorage(CloudflareStorageService.baseURLKey) private var storageBaseURL = CloudflareStorageService.defaultBaseURL
     @State private var previewURL: URL?
@@ -448,7 +466,7 @@ private struct ScanDetailView: View {
 
     var body: some View {
         List {
-            if scan.kind != .record && scan.kind != .splat {
+            if scan.kind != .record && scan.kind != .splat && featureStore.isEnabled(.cloudShare) {
                 Section {
                     OnlineShareButton(files: scan.onlineShareFiles, optionalSTL: scan.optionalShareSTL)
                 }
@@ -463,23 +481,29 @@ private struct ScanDetailView: View {
                     } label: {
                         Label("Share without GPS", systemImage: "location.slash")
                     }
-                    Button {
-                        pendingTrainingExport = true
-                    } label: {
-                        Label("Export for Training", systemImage: "square.and.arrow.down")
+                    if featureStore.isEnabled(.trainingExport) {
+                        Button {
+                            pendingTrainingExport = true
+                        } label: {
+                            Label("Export for Training", systemImage: "square.and.arrow.down")
+                        }
                     }
-                    Button {
-                        showingSplatTraining = true
-                    } label: {
-                        Label("Train Gaussian Splat (Brush)", systemImage: "sparkles")
+                    if featureStore.isEnabled(.trainingExport) {
+                        Button {
+                            showingSplatTraining = true
+                        } label: {
+                            Label("Train Gaussian Splat (Brush)", systemImage: "sparkles")
+                        }
                     }
                     Text("This recording includes GPS location history. Use Share without GPS to leave it out.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                    Button {
-                        pendingHouseCaptureExport = true
-                    } label: {
-                        Label("Export House-Capture Session", systemImage: "house.and.flag")
+                    if featureStore.isEnabled(.trainingExport) {
+                        Button {
+                            pendingHouseCaptureExport = true
+                        } label: {
+                            Label("Export House-Capture Session", systemImage: "house.and.flag")
+                        }
                     }
                 }
             } else if scan.kind == .splat {
@@ -514,7 +538,7 @@ private struct ScanDetailView: View {
                     .accessibilityIdentifier("exportImageButton")
                 }
             }
-            if scan.kind == .record {
+            if scan.kind == .record && featureStore.isEnabled(.cadExport) {
                 Section("CAD") {
                     Button {
                         showingCadOptions = true
@@ -524,7 +548,7 @@ private struct ScanDetailView: View {
                     .accessibilityIdentifier("exportCADButton")
                 }
             }
-            if scan.kind != .record && scan.kind != .splat {
+            if scan.kind != .record && scan.kind != .splat && featureStore.isEnabled(.marketingVideo) {
                 Section("Marketing") {
                     Button {
                         showingMarketingVideo = true
@@ -568,7 +592,7 @@ private struct ScanDetailView: View {
                     .accessibilityIdentifier("exportRoboticsButton")
                 }
             }
-            if scan.kind != .splat {
+            if scan.kind != .splat && featureStore.isEnabled(.cloudShare) {
                 Section("Cloudflare") {
                     Button {
                         pendingUpload = true

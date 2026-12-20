@@ -1,0 +1,12 @@
+name = "lidar-scanner-landing"
+account_id = "9174824ca8823e7be0176079b0ea4221"
+compatibility_date = "2026-12-20"
+workers_dev = true
+
+[assets]
+directory = "./public"
+not_found_handling = "404-page"
+
+[[routes]]
+pattern = "lidar.johnny-co.tech"
+custom_domain = true
