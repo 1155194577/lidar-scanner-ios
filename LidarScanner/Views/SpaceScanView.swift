@@ -6,6 +6,7 @@ struct SpaceScanView: View {
     @Environment(\.dismiss) private var dismiss
     @StateObject private var model = SpaceScanModel()
     @State private var previewURL: URL?
+    @State private var webShowcaseSource: URL?
 
     var body: some View {
         Group {
@@ -29,6 +30,7 @@ struct SpaceScanView: View {
             if case .done = phase { store.reload() }
         }
         .quickLookPreview($previewURL)
+        .webShowcaseExport($webShowcaseSource)
     }
 
     private var topBar: some View {
@@ -75,6 +77,8 @@ struct SpaceScanView: View {
             OnlineShareButton(files: [url])
                 .buttonStyle(.bordered)
                 .id(url)
+            WebShowcaseButton(url: url, source: $webShowcaseSource)
+                .buttonStyle(.bordered)
         case .failed(let message):
             Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 64)).foregroundStyle(.orange)
             Text(message).multilineTextAlignment(.center)

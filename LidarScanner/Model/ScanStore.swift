@@ -28,6 +28,8 @@ enum ScanKind: String, CaseIterable, Codable {
 
     var isMeshScan: Bool { !isStandalonePrint && self != .record && self != .splat }
 
+    var supportsWebShowcase: Bool { self == .room || self == .space }
+
     /// Library folder name for standalone prints; "Sketch" would pluralise to "Sketchs".
     var folderName: String { self == .sketch ? "Sketches" : "\(rawValue)s" }
 }
@@ -218,6 +220,12 @@ final class ScanStore: ObservableObject {
             }
             if let colour = stl.existingColourSidecar {
                 try? fileManager.removeItem(at: colour)
+            }
+        }
+        if scan.kind == .room {
+            let annotations = WebShowcaseExporter.annotationsURL(for: scan.url)
+            if fileManager.fileExists(atPath: annotations.path) {
+                try fileManager.removeItem(at: annotations)
             }
         }
         try fileManager.removeItem(at: scan.url)

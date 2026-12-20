@@ -6,6 +6,7 @@ struct RoomScanView: View {
     @Environment(\.dismiss) private var dismiss
     @StateObject private var controller = RoomScanController()
     @State private var savedURL: URL?
+    @State private var webShowcaseSource: URL?
     @State private var bundleURL: URL?
     @State private var bundleError: String?
 
@@ -37,6 +38,7 @@ struct RoomScanView: View {
         }
         .onAppear { controller.start() }
         .quickLookPreview($savedURL)
+        .webShowcaseExport($webShowcaseSource)
     }
 
     @ViewBuilder
@@ -75,6 +77,8 @@ struct RoomScanView: View {
                 OnlineShareButton(files: [url])
                     .buttonStyle(.bordered)
                     .id(url)
+                WebShowcaseButton(url: url, source: $webShowcaseSource)
+                    .buttonStyle(.bordered)
                 HStack {
                     Button("View in 3D") { savedURL = url }
                         .buttonStyle(.bordered)
@@ -209,6 +213,7 @@ final class RoomScanController: NSObject, ObservableObject, @preconcurrency Room
         guard let capturedRoom else { return }
         do {
             try capturedRoom.export(to: url, exportOptions: .parametric)
+            try? WebShowcaseExporter.saveAnnotations(for: capturedRoom, beside: url)
             saveError = nil
             phase = .saved(url)
         } catch {

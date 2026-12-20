@@ -158,7 +158,7 @@ struct HomeView: View {
         case .sketchTo3D: activeMode = .sketch
         case .sensorRecording: activeMode = .record
         case .objectDistance: showsObjectDistance = true
-        case .print3D, .offlinePhotoPrint, .marketingVideo, .cadExport, .trainingExport, .cloudShare:
+        case .print3D, .offlinePhotoPrint, .marketingVideo, .cadExport, .trainingExport, .cloudShare, .webShowcase:
             break
         }
     }

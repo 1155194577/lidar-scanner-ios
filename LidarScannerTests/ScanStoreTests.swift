@@ -75,6 +75,18 @@ final class ScanStoreTests: XCTestCase {
         XCTAssertTrue(store.scans.isEmpty)
     }
 
+    func testDeletingRoomScanRemovesShowcaseAnnotations() throws {
+        let store = ScanStore(directory: directory)
+        store.seedSamples()
+        let room = try XCTUnwrap(store.scans(of: .room).first)
+        let sidecar = WebShowcaseExporter.annotationsURL(for: room.url)
+        try Data("[]".utf8).write(to: sidecar)
+        store.reload()
+        XCTAssertEqual(store.scans(of: .room).count, 1)
+        try store.delete(room)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: sidecar.path))
+    }
+
     func testSplatStorageSkipsUnrelatedPLYsAndDeletesOnlyTheSplat() throws {
         let store = ScanStore(directory: directory)
         let source = directory.appendingPathComponent("brush.ply")

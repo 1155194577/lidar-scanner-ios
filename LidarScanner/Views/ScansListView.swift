@@ -27,6 +27,7 @@ struct ScansListView: View {
     @EnvironmentObject private var printJobs: PrintJobManager
     @AppStorage(CloudflareStorageService.baseURLKey) private var storageBaseURL = CloudflareStorageService.defaultBaseURL
     @State private var selectedScan: ScanFile?
+    @State private var webShowcaseSource: URL?
     @State private var splatRecording: ScanFile?
     @State private var sharedSplat: ScanFile?
     @State private var error: (title: String, message: String)?
@@ -74,6 +75,7 @@ struct ScansListView: View {
         .navigationDestination(item: $selectedScan) { scan in
             ScanDetailView(scan: scan)
         }
+        .webShowcaseExport($webShowcaseSource)
         .safeAreaInset(edge: .bottom) {
             if let pendingExport {
                 ProgressView("Preparing \(pendingExport.title)…")
@@ -249,6 +251,9 @@ struct ScansListView: View {
                     ShareLink(item: scan.url) {
                         Label("Share USDZ", systemImage: "square.and.arrow.up")
                     }
+                    if scan.kind.supportsWebShowcase {
+                        WebShowcaseButton(url: scan.url, source: $webShowcaseSource)
+                    }
                     Button {
                         pendingExport = .stl(scan)
                     } label: {
@@ -422,6 +427,7 @@ private struct ScanDetailView: View {
     @Environment(\.dismiss) private var dismiss
     @AppStorage(CloudflareStorageService.baseURLKey) private var storageBaseURL = CloudflareStorageService.defaultBaseURL
     @State private var previewURL: URL?
+    @State private var webShowcaseSource: URL?
     @State private var pendingPlanExport: RoomPlanExportFormat?
     @State private var pendingUpload = false
     @State private var uploadProgress = 0.0
@@ -516,6 +522,9 @@ private struct ScanDetailView: View {
                         Label("Export as Image", systemImage: "photo")
                     }
                     .accessibilityIdentifier("exportImageButton")
+                    if scan.kind.supportsWebShowcase {
+                        WebShowcaseButton(url: scan.url, source: $webShowcaseSource)
+                    }
                 }
             }
             if scan.kind == .record && featureStore.isEnabled(.cadExport) {
@@ -575,6 +584,7 @@ private struct ScanDetailView: View {
         }
         .disabled(pendingPlanExport != nil || pendingTrainingExport || pendingUpload || pendingStrip || pendingHouseCaptureExport || pendingCadExport != nil)
         .navigationTitle(scan.name)
+        .webShowcaseExport($webShowcaseSource)
         .navigationBarTitleDisplayMode(.inline)
         .overlay {
             if pendingPlanExport != nil || pendingTrainingExport || pendingStrip || pendingHouseCaptureExport {
