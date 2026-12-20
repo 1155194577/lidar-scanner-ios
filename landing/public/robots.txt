@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://lidar.johnny-co.tech/sitemap.xml
