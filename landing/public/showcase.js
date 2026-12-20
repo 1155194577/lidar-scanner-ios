@@ -450,7 +450,7 @@ export async function mountShowcase(section) {
     return (scrolled / scrollable) * (BEATS.length - 1);
   }
 
-  function setOrbitMode(enabled) {
+  function setOrbitMode(enabled, { restoreFocus = true } = {}) {
     if (orbiting === enabled) return;
     const activeEl = document.activeElement;
     const focusInBeatsOrRail = Boolean(activeEl && (beatsEl?.contains(activeEl) || railEl?.contains(activeEl)));
@@ -462,8 +462,8 @@ export async function mountShowcase(section) {
     if (dockEl) dockEl.inert = !enabled;
     if (railEl) railEl.inert = enabled;
     if (beatsEl) beatsEl.inert = enabled;
-    if (enabled && focusInBeatsOrRail) (lightButtons[0] || exitBtn || orbitToggleBtn)?.focus();
-    if (!enabled && focusInDock) orbitToggleBtn?.focus();
+    if (restoreFocus && enabled && focusInBeatsOrRail) (lightButtons[0] || exitBtn || orbitToggleBtn)?.focus({ preventScroll: true });
+    if (restoreFocus && !enabled && focusInDock) orbitToggleBtn?.focus({ preventScroll: true });
     if (orbitToggleBtn) {
       orbitToggleBtn.textContent = enabled ? 'Exit orbit ×' : 'Explore 3D ↗';
       orbitToggleBtn.setAttribute('aria-pressed', String(enabled));
@@ -659,7 +659,7 @@ export async function mountShowcase(section) {
   new ResizeObserver(resize).observe(stage);
   new IntersectionObserver(entries => {
     inViewport = entries[0].isIntersecting;
-    if (!inViewport && orbiting) setOrbitMode(false);
+    if (!inViewport && orbiting) setOrbitMode(false, { restoreFocus: false });
     if (inViewport) {
       targetProgress = computeScrollProgress();
       needsRender = true;
