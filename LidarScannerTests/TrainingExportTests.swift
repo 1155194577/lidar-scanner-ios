@@ -87,7 +87,7 @@ final class TrainingExportTests: XCTestCase {
 
     func testTransformsJSONSharesIntrinsicsAtTopLevel() throws {
         let document = try json([frame("images/000000.jpg"), frame("images/000001.jpg")])
-        XCTAssertEqual(document["camera_model"] as? String, "PINHOLE")
+        XCTAssertEqual(document["camera_model"] as? String, "OPENCV")
         XCTAssertEqual((document["fl_x"] as? NSNumber)?.doubleValue, 1000)
         XCTAssertEqual((document["fl_y"] as? NSNumber)?.doubleValue, 900)
         XCTAssertEqual((document["cx"] as? NSNumber)?.doubleValue, 480)

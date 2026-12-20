@@ -173,7 +173,7 @@ enum TrainingExport {
     static func transformsJSON(frames: [TrainingFrame]) throws -> Data {
         guard let first = frames.first else { throw RecordingFileError.incompleteMetadata }
         let perFrame = frames.contains { $0.intrinsics != first.intrinsics }
-        var document: [String: Any] = ["camera_model": "PINHOLE"]
+        var document: [String: Any] = ["camera_model": "OPENCV"]
         if !perFrame { document.merge(intrinsicsFields(first.intrinsics)) { _, new in new } }
         document["frames"] = frames.map { frame in
             var entry: [String: Any] = [
@@ -236,7 +236,7 @@ enum TrainingExport {
             "Sensor Recording training export",
             "",
             "\(frameCount) of \(totalFrames) frames (pose segment \(segment)). Images are upright JPEGs",
-            "in images/; transforms.json is a nerfstudio dataset with camera_model PINHOLE."
+            "in images/; transforms.json is a nerfstudio dataset with camera_model OPENCV and no distortion."
         ]
         if let summary {
             lines.append("Source recording: \(summary.imageWidth)×\(summary.imageHeight), "
