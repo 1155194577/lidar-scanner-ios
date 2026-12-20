@@ -4,7 +4,7 @@ Static, dependency-free HTML/CSS/JavaScript served by Cloudflare Workers Static 
 
 ## Development
 
-Use Node.js 22 or later:
+Use Node.js 22.19.0 or later (required by the pinned Wrangler CLI):
 
 ```sh
 cd landing
