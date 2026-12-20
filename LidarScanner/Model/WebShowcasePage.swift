@@ -108,7 +108,7 @@ enum WebShowcasePage {
           bounds:'Mesh bounds · width × height × depth',survey:'RoomPlan measurements · select a feature to locate it in 3D.',
           estimate:'Approximate dimensions from the mesh; no RoomPlan annotations are available.',
           select:'Select an annotation', loading:'Loading 3D…',fallback:'3D unavailable · showing the scan poster.',
-          help:'Drag to orbit. Wheel or +/− to zoom. Arrow keys also orbit.',
+          help:'Drag to orbit. Pinch, scroll the wheel, or press +/− to zoom. Arrow keys also orbit.',
           canvas:'3D scan',poster:'3D scan preview',wall:'Wall',door:'Door',window:'Window',opening:'Opening',object:'Object'},
         'zh-HK':{explore:'自由探索',tour:'繼續導覽',daylight:'日光',blackout:'全黑',
           first:'01 / 空間',intro:'捲動頁面參觀掃描空間，或選擇自由探索切換視角。',
@@ -118,7 +118,7 @@ enum WebShowcasePage {
           bounds:'模型範圍 · 闊 × 高 × 深',survey:'RoomPlan 測量 · 選擇項目以在 3D 模型定位。',
           estimate:'尺寸為模型估算，沒有 RoomPlan 標註。',
           select:'選擇標註',loading:'正在載入 3D…',fallback:'無法顯示 3D，現顯示掃描預覽。',
-          help:'拖曳旋轉視角。以滾輪或 +/− 縮放；亦可用方向鍵旋轉。',
+          help:'拖曳旋轉視角。以雙指捏合、滾輪或 +/− 縮放；亦可用方向鍵旋轉。',
           canvas:'3D 掃描',poster:'3D 掃描預覽',wall:'牆',door:'門',window:'窗',opening:'洞口',object:'物件'}
       };
       let lang = 'en', orbit = false, dark = false, ready = false, failed = false;
@@ -171,6 +171,17 @@ enum WebShowcasePage {
         pose[0] += dx; pose[1] = clamp(pose[1]+dy,-1.36,1.44); schedule();
       }
       function zoom(delta) { pose[2] = clamp(pose[2]*Math.exp(delta),.28,3); schedule(); }
+      const pointers = new Map();
+      function clearPointers() {
+        for (const id of pointers.keys()) {
+          if (canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
+        }
+        pointers.clear();
+      }
+      function pinchDistance() {
+        const [a,b] = pointers.values();
+        return Math.hypot(a.x-b.x,a.y-b.y);
+      }
       $('language').onclick = () => { lang = lang === 'en' ? 'zh-HK' : 'en'; translate(); };
       $('daylight').oninput = time;
       $('blackout').onclick = () => {
@@ -182,25 +193,34 @@ enum WebShowcasePage {
       $('explore').onclick = () => {
         if (!orbit) pose = guidedPose();
         orbit = !orbit;
+        if (!orbit) clearPointers();
         viewport.classList.toggle('explore',orbit);
         canvas.tabIndex = orbit ? 0 : -1;
         $('explore').setAttribute('aria-pressed',orbit);
         translate();
         if (orbit) canvas.focus({preventScroll:true});
       };
-      let pointer = null;
       canvas.onpointerdown = e => {
-        if (orbit && pointer === null && e.button === 0) {
-          canvas.setPointerCapture(e.pointerId); pointer=[e.pointerId,e.clientX,e.clientY];
-        }
+        if (!orbit || e.button !== 0 || pointers.size >= 2) return;
+        if (pointers.size && (e.pointerType !== 'touch' || [...pointers.values()][0].type !== 'touch')) return;
+        canvas.setPointerCapture(e.pointerId);
+        pointers.set(e.pointerId,{x:e.clientX,y:e.clientY,type:e.pointerType});
       };
       canvas.onpointermove = e => {
-        if (orbit && pointer?.[0] === e.pointerId) {
-          applyOrbit((pointer[1]-e.clientX)*.008,(e.clientY-pointer[2])*.008);
-          pointer=[e.pointerId,e.clientX,e.clientY];
+        const previous = pointers.get(e.pointerId);
+        if (!previous) return;
+        const before = pointers.size === 2 ? pinchDistance() : 0;
+        pointers.set(e.pointerId,{x:e.clientX,y:e.clientY,type:previous.type});
+        if (pointers.size === 1) {
+          applyOrbit((previous.x-e.clientX)*.008,(e.clientY-previous.y)*.008);
+        } else {
+          const after = pinchDistance();
+          if (before > 0 && after > 0) zoom(Math.log(before/after));
         }
       };
-      canvas.onlostpointercapture = () => {pointer=null;};
+      canvas.onpointerup = canvas.onpointercancel = canvas.onlostpointercapture = e => {
+        pointers.delete(e.pointerId);
+      };
       canvas.addEventListener('wheel',e=>{if(orbit){e.preventDefault();zoom(e.deltaY*.001);}}, {passive:false});
       canvas.onkeydown = e => {
         if (!orbit) return;
@@ -221,6 +241,7 @@ enum WebShowcasePage {
       translate();
       function fallback() {
         failed=true; ready=false; redraw=null; pin.hidden=true;
+        clearPointers();
         viewport.classList.remove('ready','explore');
         controls.forEach(el=>el.disabled=true);
         translate();
