@@ -7,7 +7,10 @@ assert.match(html, /name="description"/);
 const ids = [...html.matchAll(/\bid="([^"]+)"/g)].map(match => match[1]);
 assert.equal(new Set(ids).size, ids.length, 'IDs must be unique');
 for (const [, id] of html.matchAll(/href="#([^"]+)"/g)) assert.ok(ids.includes(id), `Missing anchor: ${id}`);
-for (const [, path] of html.matchAll(/(?:src|href)="(\/[^"#]+)"/g)) assert.ok(existsSync(new URL(`../public${path}`, import.meta.url)), `Missing asset: ${path}`);
+for (const [, path] of html.matchAll(/(?:src|href|srcset)="(\/[^"#]+)"/g)) assert.ok(existsSync(new URL(`../public${path}`, import.meta.url)), `Missing asset: ${path}`);
+for (const asset of ['/vendor/three-showcase.js', '/models/room-showcase.glb', '/models/poster-d.webp', '/models/poster-m.webp']) {
+  assert.ok(existsSync(new URL(`../public${asset}`, import.meta.url)), `Missing showcase asset: ${asset}`);
+}
 for (const [, attributes] of html.matchAll(/<a\s+([^>]+)>/g)) {
   if (attributes.includes('target="_blank"')) assert.ok(attributes.includes('noopener'), 'External tabs need noopener');
 }

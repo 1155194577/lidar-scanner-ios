@@ -1,6 +1,6 @@
 # LiDAR Scanner landing page
 
-Static, dependency-free HTML/CSS/JavaScript served by Cloudflare Workers Static Assets at https://lidar.johnny-co.tech. The point-cloud explorer renders a deterministic illustrative room and object locally on a 2D canvas with 3D projection; it is not captured scan data. It supports pointer dragging, keyboard-operable rotation controls, pausing, reduced motion, and off-screen animation suspension.
+Static HTML/CSS/JavaScript served by Cloudflare Workers Static Assets at https://lidar.johnny-co.tech. The hero point-cloud explorer renders a deterministic illustrative room and object locally on a 2D canvas, and the `#showcase` section pairs instant responsive WebP posters (`poster-d.webp`, `poster-m.webp`) with a lazy-loaded, self-hosted Three.js stage and compressed GLB (`room-showcase.glb`) for scroll-driven daylight sun-angle, blackout studio lighting, and free 3D orbit. Both support keyboard controls, reduced motion, and off-screen animation suspension while keeping the strict self-only script CSP.
 
 ## Development
 

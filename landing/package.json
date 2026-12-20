@@ -5,10 +5,13 @@
   "type": "module",
   "scripts": {
     "dev": "wrangler dev",
-    "check": "node --check public/app.js && node --check public/scene.js && node scripts/check.mjs",
+    "build:showcase": "node scripts/build-showcase.mjs",
+    "check": "node --check public/app.js && node --check public/scene.js && node --check public/showcase.js && node scripts/check.mjs",
     "deploy": "wrangler deploy"
   },
   "devDependencies": {
+    "esbuild": "^0.24.2",
+    "three": "^0.170.0",
     "wrangler": "4.176.0"
   },
   "engines": {
