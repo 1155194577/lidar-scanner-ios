@@ -26,6 +26,8 @@ struct ScansListView: View {
     @EnvironmentObject private var printJobs: PrintJobManager
     @AppStorage(CloudflareStorageService.baseURLKey) private var storageBaseURL = CloudflareStorageService.defaultBaseURL
     @State private var selectedScan: ScanFile?
+    @State private var splatRecording: ScanFile?
+    @State private var sharedSplat: ScanFile?
     @State private var error: (title: String, message: String)?
     @State private var pendingExport: ExportRequest?
     @State private var pendingUpload: ScanFile?
@@ -51,7 +53,7 @@ struct ScansListView: View {
                     ForEach(ScanKind.allCases) { kind in
                         let scans = store.scans(of: kind)
                         if !scans.isEmpty {
-                            Section(kind.isStandalonePrint || kind == .record ? kind.folderName : "\(kind.rawValue) Scans") {
+                            Section(kind.isMeshScan ? "\(kind.rawValue) Scans" : kind.folderName) {
                                 ForEach(scans) { scan in
                                     row(for: scan)
                                 }
@@ -103,6 +105,12 @@ struct ScansListView: View {
         }
         .sheet(item: $stlFile) { file in
             STLDocumentPicker(file: file) { stlFile = nil }
+        }
+        .sheet(item: $splatRecording) { scan in
+            GaussianSplatView(recording: scan)
+        }
+        .sheet(item: $sharedSplat) { scan in
+            ActivityView(items: [scan.url]) { sharedSplat = nil }
         }
         .sheet(item: $pointCloudFile) { file in
             ActivityView(items: [file.url]) { pointCloudFile = nil }
@@ -194,6 +202,11 @@ struct ScansListView: View {
                     } label: {
                         Label("Share without GPS", systemImage: "location.slash")
                     }
+                    Button {
+                        splatRecording = scan
+                    } label: {
+                        Label("Train Gaussian Splat (Brush)", systemImage: "sparkles")
+                    }
                     uploadButton(for: scan)
                 } label: {
                     Image(systemName: "ellipsis.circle")
@@ -202,7 +215,15 @@ struct ScansListView: View {
                 .buttonStyle(.borderless)
                 .accessibilityLabel("More options for \(scan.name)")
                 .accessibilityIdentifier("more-\(scan.name)")
-            } else if !scan.kind.isStandalonePrint {
+            } else if scan.kind == .splat {
+                Button {
+                    sharedSplat = scan
+                } label: {
+                    Image(systemName: "square.and.arrow.up")
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel("Share PLY")
+            } else if scan.kind.isMeshScan {
                 Button {
                     startPrint(scan)
                 } label: {
@@ -267,6 +288,15 @@ struct ScansListView: View {
                 .buttonStyle(.borderless)
                 .accessibilityLabel("More options for \(scan.name)")
                 .accessibilityIdentifier("more-\(scan.name)")
+            }
+        }
+        .contextMenu {
+            if scan.kind == .record {
+                Button {
+                    splatRecording = scan
+                } label: {
+                    Label("Train Gaussian Splat (Brush)", systemImage: "sparkles")
+                }
             }
         }
         .swipeActions {
@@ -381,6 +411,8 @@ private struct ScanDetailView: View {
     @State private var shareURL: URL?
     @State private var showingPlanShare = false
     @State private var pendingTrainingExport = false
+    @State private var showingSplatTraining = false
+    @State private var showingSplatShare = false
     @State private var trainingData: TemporaryShareFile?
     @State private var pendingStrip = false
     @State private var strippedRecording: TemporaryShareFile?
@@ -396,7 +428,7 @@ private struct ScanDetailView: View {
 
     var body: some View {
         List {
-            if scan.kind != .record {
+            if scan.kind != .record && scan.kind != .splat {
                 Section {
                     OnlineShareButton(files: scan.onlineShareFiles, optionalSTL: scan.optionalShareSTL)
                 }
@@ -416,6 +448,11 @@ private struct ScanDetailView: View {
                     } label: {
                         Label("Export for Training", systemImage: "square.and.arrow.down")
                     }
+                    Button {
+                        showingSplatTraining = true
+                    } label: {
+                        Label("Train Gaussian Splat (Brush)", systemImage: "sparkles")
+                    }
                     Text("This recording includes GPS location history. Use Share without GPS to leave it out.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -425,7 +462,15 @@ private struct ScanDetailView: View {
                         Label("Export House-Capture Session", systemImage: "house.and.flag")
                     }
                 }
-            } else if !scan.kind.isStandalonePrint {
+            } else if scan.kind == .splat {
+                Section("Gaussian Splat") {
+                    Button {
+                        showingSplatShare = true
+                    } label: {
+                        Label("Share PLY", systemImage: "square.and.arrow.up")
+                    }
+                }
+            } else if scan.kind.isMeshScan {
                 Section("Source Scan") {
                     Button {
                         previewURL = scan.url
@@ -459,7 +504,7 @@ private struct ScanDetailView: View {
                     .accessibilityIdentifier("exportCADButton")
                 }
             }
-            if scan.kind != .record {
+            if scan.kind != .record && scan.kind != .splat {
                 Section("Marketing") {
                     Button {
                         showingMarketingVideo = true
@@ -493,13 +538,15 @@ private struct ScanDetailView: View {
                     }
                 }
             }
-            Section("Cloudflare") {
-                Button {
-                    pendingUpload = true
-                } label: {
-                    Label("Upload to Cloudflare", systemImage: "icloud.and.arrow.up")
+            if scan.kind != .splat {
+                Section("Cloudflare") {
+                    Button {
+                        pendingUpload = true
+                    } label: {
+                        Label("Upload to Cloudflare", systemImage: "icloud.and.arrow.up")
+                    }
+                    .accessibilityIdentifier("uploadToCloudflareButton")
                 }
-                .accessibilityIdentifier("uploadToCloudflareButton")
             }
         }
         .disabled(pendingPlanExport != nil || pendingTrainingExport || pendingUpload || pendingStrip || pendingHouseCaptureExport || pendingCadExport != nil)
@@ -669,6 +716,12 @@ private struct ScanDetailView: View {
                 pendingCadExport = options
             }
         }
+        .sheet(isPresented: $showingSplatTraining) {
+            GaussianSplatView(recording: scan)
+        }
+        .sheet(isPresented: $showingSplatShare) {
+            ActivityView(items: [scan.url]) { showingSplatShare = false }
+        }
         .sheet(item: $cadBundle) { file in
             ActivityView(items: [file.url]) { cadBundle = nil }
         }
@@ -701,7 +754,7 @@ private struct ScanDetailView: View {
             .accessibilityIdentifier("confirmDeleteScan")
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text(scan.kind.isStandalonePrint || scan.kind == .record
+            Text(!scan.kind.isMeshScan
                  ? "This permanently deletes the saved file. This cannot be undone."
                  : "This permanently deletes the scan, its LiDAR points, saved STL and G-code. This cannot be undone.")
         }
