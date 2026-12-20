@@ -562,7 +562,7 @@ export async function mountShowcase(section) {
     }
 
     if (keepGoing) {
-      rafId = requestAnimationFrame(renderFrame);
+      schedule();
     } else {
       lastFrameTime = 0;
     }
