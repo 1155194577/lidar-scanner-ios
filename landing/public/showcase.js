@@ -465,7 +465,7 @@ export async function mountShowcase(section) {
     if (enabled) {
       const stageRect = stage.getBoundingClientRect();
       if (stageRect.top > 2 || stageRect.bottom < window.innerHeight - 2) {
-        stage.scrollIntoView({ block: 'start', behavior: 'instant' });
+        window.scrollTo({ top: window.scrollY + stageRect.top, behavior: 'instant' });
       }
     }
     if (restoreFocus && enabled && focusInBeatsOrRail) (lightButtons[0] || exitBtn || orbitToggleBtn)?.focus({ preventScroll: true });
