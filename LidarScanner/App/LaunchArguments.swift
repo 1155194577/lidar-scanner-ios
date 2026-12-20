@@ -19,13 +19,19 @@ enum LaunchArguments {
     static let fakeSensorRecording = "-UITestFakeSensorRecord"
     /// Pass as `-UITestFakePitch <degrees>`; launch arguments in this form land in UserDefaults.
     static let fakePitchKey = "UITestFakePitch"
+    /// Reset enabled features to the default Minimal preset for Marketplace UI tests.
+    static let resetFeatures = "-UITestResetFeatures"
+    /// Enable every feature module (also used automatically when `-UITestResetScans` is passed unless `-UITestPreserveFeatures` is set).
+    static let enableAllFeatures = "-UITestEnableAllFeatures"
+    /// Keep persisted feature selections across launches even when `-UITestResetScans` is present.
+    static let preserveFeatures = "-UITestPreserveFeatures"
 
     static func contains(_ argument: String) -> Bool {
         ProcessInfo.processInfo.arguments.contains(argument)
     }
 
     @MainActor
-    static func apply(to store: ScanStore) {
+    static func apply(to store: ScanStore, featureStore: FeatureStore? = nil) {
         if contains(resetScans) {
             store.deleteAll()
         }
@@ -33,6 +39,13 @@ enum LaunchArguments {
             let fixture = ProcessInfo.processInfo.environment["UITestUSDZFixture"]
                 .flatMap { Data(base64Encoded: $0) }
             store.seedSamples(contents: fixture)
+        }
+        if let featureStore {
+            if contains(resetFeatures) {
+                featureStore.apply(.minimal)
+            } else if contains(enableAllFeatures) || (contains(resetScans) && !contains(preserveFeatures)) {
+                featureStore.apply(.allTools)
+            }
         }
     }
 }
