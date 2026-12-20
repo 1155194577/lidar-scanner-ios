@@ -26,6 +26,8 @@ npm run deploy
 
 Authenticate Wrangler using `CLOUDFLARE_API_TOKEN` in the environment (never commit it). The configuration targets account `9174824ca8823e7be0176079b0ea4221`, Worker `lidar-scanner-landing`, and custom domain `lidar.johnny-co.tech`. Wrangler manages its DNS and certificate. This is separate from the scan-sharing and storage Workers and their R2 data.
 
+Responses set `Cache-Control: public, max-age=0, must-revalidate, no-transform` to prevent the parent zone’s automatic Web Analytics script injection without changing analytics on other sites. The restrictive self-only script CSP remains intact. See [Cloudflare’s automatic setup documentation](https://developers.cloudflare.com/web-analytics/get-started/#sites-proxied-through-cloudflare).
+
 ## Content
 
 Capabilities follow the root README and app source. Gaussian splatting and robotics are explicitly marked in development and link to their implementation PRs. The modular Feature Marketplace is planned. Update those labels when the respective features are released. The install CTA points to the Xcode installation guide, not an unavailable App Store download.
