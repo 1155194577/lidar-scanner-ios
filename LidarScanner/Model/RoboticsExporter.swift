@@ -18,8 +18,8 @@ final class RoboticsBundleFile: Identifiable, Sendable {
     }
 }
 
-/// Extracts metric Z-up geometry from a saved room/space USDZ scan (and its optional `.lidarpoints`
-/// sidecar) and packages a robotics export bundle ZIP via `RoboticsBundle`.
+/// Extracts metric Z-up geometry from a saved room/space USDZ scan and packages a robotics export
+/// bundle ZIP via `RoboticsBundle`.
 enum RoboticsExporter {
     @MainActor
     static func export(
@@ -37,16 +37,6 @@ enum RoboticsExporter {
             let triangles = try zUpTriangles(from: parts)
             try Task.checkCancellation()
 
-            let points: [RoboticsBundle.Point]
-            if let captureURL = PointCloudWriter.captureURL(for: source),
-               FileManager.default.fileExists(atPath: captureURL.path),
-               let captured = try? PointCloudWriter.readCapture(at: captureURL) {
-                points = captured.map { RoboticsBundle.Point(position: $0.position, classification: $0.classification) }
-            } else {
-                points = []
-            }
-            try Task.checkCancellation()
-
             let container = FileManager.default.temporaryDirectory
                 .appendingPathComponent(UUID().uuidString, isDirectory: true)
             try FileManager.default.createDirectory(at: container, withIntermediateDirectories: true)
@@ -55,7 +45,6 @@ enum RoboticsExporter {
                 let staging = container.appendingPathComponent(folderName, isDirectory: true)
                 let result = try RoboticsBundle.write(
                     triangles: triangles,
-                    points: points,
                     scanName: scanName,
                     to: staging,
                     options: options
