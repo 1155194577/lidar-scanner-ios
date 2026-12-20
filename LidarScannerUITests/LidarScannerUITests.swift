@@ -450,6 +450,73 @@ final class LidarScannerUITests: XCTestCase {
         XCTAssertTrue(app.buttons["roomScanButton"].waitForExistence(timeout: 5))
     }
 
+    func testRoomScanDetailExcludesRecordingCADAndOpensMarketingVideo() throws {
+        let fixture = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "ExportSample", withExtension: "usdz"))
+        let app = launch(["-UITestSeedSampleScans"], usdFixture: try Data(contentsOf: fixture))
+        openMyScans(in: app)
+
+        let roomScan = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'scan-Room '")).firstMatch
+        XCTAssertTrue(roomScan.waitForExistence(timeout: 10))
+        roomScan.tap()
+
+        XCTAssertTrue(app.buttons["shareOnlineButton"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["exportPDFButton"].exists)
+        XCTAssertTrue(app.buttons["exportImageButton"].exists)
+        // CAD export reads Sensor Recording ZIPs, so a USDZ Room scan must not show it.
+        XCTAssertFalse(app.buttons["exportCADButton"].exists)
+
+        let marketing = app.buttons["marketingVideoButton"]
+        homeScrollTo(marketing, in: app)
+        XCTAssertTrue(marketing.exists)
+        marketing.tap()
+        XCTAssertTrue(app.navigationBars["Marketing Video"].waitForExistence(timeout: 10))
+        let exportVideo = app.buttons["exportMarketingVideoButton"]
+        homeScrollTo(exportVideo, in: app)
+        XCTAssertTrue(exportVideo.exists)
+        app.navigationBars["Marketing Video"].buttons["Done"].tap()
+        XCTAssertTrue(marketing.waitForExistence(timeout: 10))
+
+        // Without tokens configured, Share Online and Upload to Cloudflare report actionable alerts.
+        let shareOnline = app.buttons["shareOnlineButton"]
+        if !shareOnline.isHittable { app.swipeDown() }
+        shareOnline.tap()
+        let shareAlert = app.alerts["Couldn't Share Online"]
+        XCTAssertTrue(shareAlert.waitForExistence(timeout: 10))
+        shareAlert.buttons["OK"].tap()
+
+        let upload = app.buttons["uploadToCloudflareButton"]
+        homeScrollTo(upload, in: app)
+        XCTAssertTrue(upload.exists)
+        upload.tap()
+        let uploadAlert = app.alerts["Couldn't upload"]
+        XCTAssertTrue(uploadAlert.waitForExistence(timeout: 10))
+        uploadAlert.buttons["OK"].tap()
+    }
+
+    func testCloudflareUploadsAndSettingsSections() {
+        let app = launch()
+        openMyScans(in: app)
+        let manageUploads = app.buttons["manageUploadsButton"]
+        XCTAssertTrue(manageUploads.waitForExistence(timeout: 10))
+        manageUploads.tap()
+        XCTAssertTrue(app.navigationBars["Cloudflare Uploads"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["No Uploads"].waitForExistence(timeout: 5))
+
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(app.buttons["settingsButton"].waitForExistence(timeout: 10))
+        app.buttons["settingsButton"].tap()
+
+        let shareField = app.textFields["Share server URL"]
+        homeScrollTo(shareField, in: app)
+        XCTAssertTrue(shareField.exists)
+        let storageField = app.textFields["Storage server URL"]
+        homeScrollTo(storageField, in: app)
+        XCTAssertTrue(storageField.exists)
+        app.buttons["settingsDoneButton"].tap()
+        XCTAssertTrue(app.buttons["roomScanButton"].waitForExistence(timeout: 5))
+    }
+
     /// Needs the stub server: `python3 scripts/print_stub.py` (port 8765).
     func testPrintUploadsScanAndOpensSTLInShareSheet() throws {
         try requirePrintStub()
