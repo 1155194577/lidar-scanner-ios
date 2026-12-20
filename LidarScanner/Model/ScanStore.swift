@@ -28,6 +28,8 @@ enum ScanKind: String, CaseIterable, Codable {
 
     var isMeshScan: Bool { !isStandalonePrint && self != .record && self != .splat }
 
+    var supportsWebShowcase: Bool { self == .room || self == .space }
+
     /// Library folder name for standalone prints; "Sketch" would pluralise to "Sketchs".
     var folderName: String { self == .sketch ? "Sketches" : "\(rawValue)s" }
 }

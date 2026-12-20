@@ -58,6 +58,7 @@ enum FeatureModule: String, CaseIterable, Identifiable, Codable, Hashable {
     case cadExport
     case trainingExport
     case cloudShare
+    case webShowcase
 
     var id: String { rawValue }
 
@@ -77,6 +78,7 @@ enum FeatureModule: String, CaseIterable, Identifiable, Codable, Hashable {
         case .cadExport: return "CAD Export"
         case .trainingExport: return "Training Export"
         case .cloudShare: return "Cloud Share"
+        case .webShowcase: return "3D Web Showcase"
         }
     }
 
@@ -104,6 +106,8 @@ enum FeatureModule: String, CaseIterable, Identifiable, Codable, Hashable {
             return "Run the on-device TripoSR model for Photo Prints without an internet connection."
         case .marketingVideo:
             return "Render fly-around showcase videos with text overlays from your 3D scans."
+        case .webShowcase:
+            return "Share room and space scans as offline websites with a scroll tour, lighting controls, and a 3D explorer."
         case .cadExport:
             return "Export measured CAD bundles and floor drawings from room scans and recordings."
         case .trainingExport:
@@ -129,6 +133,7 @@ enum FeatureModule: String, CaseIterable, Identifiable, Codable, Hashable {
         case .cadExport: return "cube.transparent"
         case .trainingExport: return "square.and.arrow.down.on.square"
         case .cloudShare: return "icloud.and.arrow.up"
+        case .webShowcase: return "globe"
         }
     }
 
@@ -140,7 +145,7 @@ enum FeatureModule: String, CaseIterable, Identifiable, Codable, Hashable {
             return .printing
         case .sensorRecording, .objectDistance:
             return .sensors
-        case .marketingVideo, .cadExport, .trainingExport, .cloudShare:
+        case .marketingVideo, .cadExport, .trainingExport, .cloudShare, .webShowcase:
             return .exportAndSharing
         }
     }
@@ -149,7 +154,7 @@ enum FeatureModule: String, CaseIterable, Identifiable, Codable, Hashable {
         switch self {
         case .roomScan, .objectScan, .photoPrint, .faceScan, .spaceScan, .sketchTo3D, .sensorRecording, .objectDistance:
             return .homeTool
-        case .print3D, .offlinePhotoPrint, .marketingVideo, .cadExport, .trainingExport, .cloudShare:
+        case .print3D, .offlinePhotoPrint, .marketingVideo, .cadExport, .trainingExport, .cloudShare, .webShowcase:
             return .capability
         }
     }
@@ -164,7 +169,7 @@ enum FeatureModule: String, CaseIterable, Identifiable, Codable, Hashable {
         case .sketchTo3D: return "sketchButton"
         case .sensorRecording: return "sensorRecordButton"
         case .objectDistance: return "objectDistanceButton"
-        case .print3D, .offlinePhotoPrint, .marketingVideo, .cadExport, .trainingExport, .cloudShare:
+        case .print3D, .offlinePhotoPrint, .marketingVideo, .cadExport, .trainingExport, .cloudShare, .webShowcase:
             return nil
         }
     }
@@ -185,6 +190,7 @@ enum FeatureModule: String, CaseIterable, Identifiable, Codable, Hashable {
         case .cadExport: return ["cad", "dxf", "measurements", "architecture", "drawings"]
         case .trainingExport: return ["nerfstudio", "colmap", "point cloud", "ply", "xyz", "e57", "house-capture", "research"]
         case .cloudShare: return ["cloudflare", "upload", "web link", "share online", "r2", "storage"]
+        case .webShowcase: return ["html", "glb", "offline", "daylight", "blackout", "web tour"]
         }
     }
 
@@ -221,7 +227,7 @@ enum FeaturePreset: String, CaseIterable, Identifiable, Codable, Hashable {
         case .minimal: return "Core Room & Object scanning only"
         case .printing3D: return "Scanning, photo/face/sketch & 3D print tools"
         case .research: return "Sensors, distance, CAD & training exports"
-        case .creator: return "3D spaces, marketing video & cloud sharing"
+        case .creator: return "3D spaces, web showcases, marketing video & cloud sharing"
         case .allTools: return "Every feature enabled"
         }
     }
@@ -245,7 +251,7 @@ enum FeaturePreset: String, CaseIterable, Identifiable, Codable, Hashable {
         case .research:
             return [.roomScan, .spaceScan, .sensorRecording, .objectDistance, .cadExport, .trainingExport]
         case .creator:
-            return [.roomScan, .objectScan, .spaceScan, .marketingVideo, .cloudShare]
+            return [.roomScan, .objectScan, .spaceScan, .marketingVideo, .cloudShare, .webShowcase]
         case .allTools:
             return FeatureModule.allCases
         }

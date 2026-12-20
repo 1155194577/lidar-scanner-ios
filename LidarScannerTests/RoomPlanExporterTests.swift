@@ -65,6 +65,17 @@ final class RoomPlanExporterTests: XCTestCase {
         XCTAssertTrue(samples.contains { $0 < 245 }, "The PNG should show the scan, not just the background.")
     }
 
+    func testExportsShowcaseArchiveFromSampleScan() async throws {
+        let source = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "ExportSample", withExtension: "usdz"))
+        let archive = try await WebShowcaseExporter.export(source)
+        let work = archive.url.deletingLastPathComponent().appendingPathComponent("Unzipped")
+        try RecordingUnzip.extract(archive.url, to: work)
+        let entries = try XCTUnwrap(FileManager.default.enumerator(at: work, includingPropertiesForKeys: nil))
+        let names = Set(entries.compactMap { ($0 as? URL)?.lastPathComponent })
+        XCTAssertTrue(names.isSuperset(of: ["index.html", "model.glb", "manifest.json", "poster.png"]))
+        XCTAssertEqual(archive.url.lastPathComponent, "ExportSample Web Showcase.zip")
+    }
+
     func testUnreadableScanThrows() async throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("not-a-scan.usdz")
         try Data("not a usdz".utf8).write(to: url)

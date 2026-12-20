@@ -117,4 +117,16 @@ final class FeatureMarketplaceTests: XCTestCase {
             XCTAssertNil(module.homeAccessibilityIdentifier, "\(module.rawValue) should not have a home accessibility identifier")
         }
     }
+
+    func testWebShowcaseIsDiscoverableInCreatorAndCanBeDisabled() {
+        XCTAssertEqual(FeatureConfiguration.search("daylight"), [.webShowcase])
+        XCTAssertEqual(FeatureModule.webShowcase.category, .exportAndSharing)
+        var config = FeatureConfiguration(userDefaults: defaults)
+        XCTAssertFalse(config.isEnabled(.webShowcase))
+        config.apply(.creator)
+        XCTAssertTrue(config.capabilities.contains(.webShowcase))
+        config.setEnabled(.webShowcase, false)
+        config.save(to: defaults)
+        XCTAssertFalse(FeatureConfiguration(userDefaults: defaults).isEnabled(.webShowcase))
+    }
 }

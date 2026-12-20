@@ -33,6 +33,9 @@
 		37C8B0A433360EDFE233625F /* ObjectDepth.swift in Sources */ = {isa = PBXBuildFile; fileRef = 69A756C4E0D4D9D4E6558E8B /* ObjectDepth.swift */; };
 		38B584EEC9A7699DF06A1BA3 /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF61EF62F44AF9D1CC4DAEB5 /* HomeView.swift */; };
 		3D070268191B5FD0C09C54B1 /* RoomPlanExporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 17EBD5117FE06BA1810F683B /* RoomPlanExporter.swift */; };
+		BC8ED676E31564563A210200 /* WebShowcaseBundle.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC8ED676E31564563A210100 /* WebShowcaseBundle.swift */; };
+		BC8ED676E31564563A210201 /* WebShowcaseExporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC8ED676E31564563A210101 /* WebShowcaseExporter.swift */; };
+		BC8ED676E31564563A210202 /* WebShowcasePage.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC8ED676E31564563A210102 /* WebShowcasePage.swift */; };
 		444D3AF48F42E75D499C8C3A /* VideoRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 56189B263E70EFD7742F6100 /* VideoRenderer.swift */; };
 		449E2FD2CDCE64A386CA88E5 /* GaussianSplatView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC7A6F91F7704E4F61D715A7 /* GaussianSplatView.swift */; };
 		4A561B7AEF59CEED3F224031 /* ObjectDepthTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 406A1AE34B26B2F682C3CCFA /* ObjectDepthTests.swift */; };
@@ -48,6 +51,7 @@
 		5B930535B984BF43BF70CA07 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 7B5C7C9E91DCEABF8BD39CA0 /* PrivacyInfo.xcprivacy */; };
 		5C03EDAF1674CF71574AD2B7 /* SpaceScanCoverage.swift in Sources */ = {isa = PBXBuildFile; fileRef = F475EBE8C2DCE0BFE96C5962 /* SpaceScanCoverage.swift */; };
 		5D8ADCB19B58786C00F451C1 /* RoomPlanExporterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0618ED2169BDDFCB5E1991E7 /* RoomPlanExporterTests.swift */; };
+		BC8ED676E31564563A210204 /* WebShowcaseBundleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC8ED676E31564563A210104 /* WebShowcaseBundleTests.swift */; };
 		5F97E84126558BAE031049BB /* ScansListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A3E8DCDB974B375AADE89EB2 /* ScansListView.swift */; };
 		6377B2B43E54B698CE677FEB /* OnDeviceMeshTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 961BD3212A8233D511603657 /* OnDeviceMeshTests.swift */; };
 		683D19C30B97ACFEF138D529 /* LidarScannerApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 943C6B93CDBEF4C325CA7E88 /* LidarScannerApp.swift */; };
@@ -56,6 +60,7 @@
 		6F17BE26927A05A6DA0E0B4F /* LidarScannerUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD0AB86940F3D7F42A85C0A6 /* LidarScannerUITests.swift */; };
 		7007812BC32AE5879BFB8C29 /* CadExport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6312614D21057A8895D717C8 /* CadExport.swift */; };
 		70F0C3A6F49BCD85DB76023F /* OnlineShareButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E5031F700A1603535C4524F /* OnlineShareButton.swift */; };
+		BC8ED676E31564563A210203 /* WebShowcaseExport.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC8ED676E31564563A210103 /* WebShowcaseExport.swift */; };
 		717BE75F7EEC303B4344721A /* MarchingCubes.metal in Sources */ = {isa = PBXBuildFile; fileRef = DEDD7FECB63D694F0822B007 /* MarchingCubes.metal */; };
 		7205225AFA1B5179CFF21200 /* DeviceSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = B8BFDFCA721B0D943DB447DC /* DeviceSupport.swift */; };
 		74F3DA10CEEDBA6012D63E72 /* STLExporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = B758C4696E00787E91415462 /* STLExporter.swift */; };
@@ -154,6 +159,7 @@
 /* Begin PBXFileReference section */
 		03EAE57901F5DCED88826051 /* CloudflareStorageServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloudflareStorageServiceTests.swift; sourceTree = "<group>"; };
 		0618ED2169BDDFCB5E1991E7 /* RoomPlanExporterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoomPlanExporterTests.swift; sourceTree = "<group>"; };
+		BC8ED676E31564563A210104 /* WebShowcaseBundleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebShowcaseBundleTests.swift; sourceTree = "<group>"; };
 		06C70AA324E9ACBF16EB6861 /* PointCloudWriter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PointCloudWriter.swift; sourceTree = "<group>"; };
 		07AF5A54DB357DB60ACB0561 /* TrainingExportTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrainingExportTests.swift; sourceTree = "<group>"; };
 		07EE6C86D82B1C9CBE223D48 /* LidarScannerUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = LidarScannerUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -168,10 +174,14 @@
 		1557B691272AD1A7B9BAD080 /* ColmapExport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ColmapExport.swift; sourceTree = "<group>"; };
 		17B0A8367A49E6E815818FED /* STLPreview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = STLPreview.swift; sourceTree = "<group>"; };
 		17EBD5117FE06BA1810F683B /* RoomPlanExporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoomPlanExporter.swift; sourceTree = "<group>"; };
+		BC8ED676E31564563A210100 /* WebShowcaseBundle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebShowcaseBundle.swift; sourceTree = "<group>"; };
+		BC8ED676E31564563A210101 /* WebShowcaseExporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebShowcaseExporter.swift; sourceTree = "<group>"; };
+		BC8ED676E31564563A210102 /* WebShowcasePage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebShowcasePage.swift; sourceTree = "<group>"; };
 		186B1783B50F7042BF77067E /* ObjectScanView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ObjectScanView.swift; sourceTree = "<group>"; };
 		1973B5F2F2E17A9072A02B2E /* GaussianSplatConfig.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GaussianSplatConfig.swift; sourceTree = "<group>"; };
 		2C6FE2D6A49004A58D8910AB /* ObjectDistanceView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ObjectDistanceView.swift; sourceTree = "<group>"; };
 		2E5031F700A1603535C4524F /* OnlineShareButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnlineShareButton.swift; sourceTree = "<group>"; };
+		BC8ED676E31564563A210103 /* WebShowcaseExport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebShowcaseExport.swift; sourceTree = "<group>"; };
 		2ECCFAA11F5E8B5ADF6F1117 /* MarchingCubesMetal.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarchingCubesMetal.swift; sourceTree = "<group>"; };
 		2FD09D39F2489BB395CE996A /* ScanShareService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScanShareService.swift; sourceTree = "<group>"; };
 		335858F4F55EE77FDA634702 /* SpaceScanCapture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpaceScanCapture.swift; sourceTree = "<group>"; };
@@ -327,6 +337,7 @@
 				A1B2C3D4E5F60123456789B3 /* RoboticsBundleTests.swift */,
 				A1B2C3D4E5F60123456789B4 /* RoboticsExporterTests.swift */,
 				0618ED2169BDDFCB5E1991E7 /* RoomPlanExporterTests.swift */,
+				BC8ED676E31564563A210104 /* WebShowcaseBundleTests.swift */,
 				E0CCBDB12A89A99D74EDFB23 /* ScanShareServiceTests.swift */,
 				87F0A168FB8895BC010B38B4 /* ScanStoreTests.swift */,
 				6A4597AF30714BF58FDC20A3 /* FeatureMarketplaceTests.swift */,
@@ -359,6 +370,7 @@
 				186B1783B50F7042BF77067E /* ObjectScanView.swift */,
 				CE40F22B132A7539ED6A16EA /* ObjectWalkCard.swift */,
 				2E5031F700A1603535C4524F /* OnlineShareButton.swift */,
+				BC8ED676E31564563A210103 /* WebShowcaseExport.swift */,
 				4030F8493820551CA06FD224 /* PhotoPrintView.swift */,
 				D816C91F3745899FFA9D5632 /* PrintJobBanner.swift */,
 				474EFC4CD927A9D944F26D00 /* PrintUploadPreview.swift */,
@@ -414,6 +426,9 @@
 				A1B2C3D4E5F60123456789B1 /* RoboticsBundle.swift */,
 				A1B2C3D4E5F60123456789B2 /* RoboticsExporter.swift */,
 				17EBD5117FE06BA1810F683B /* RoomPlanExporter.swift */,
+				BC8ED676E31564563A210100 /* WebShowcaseBundle.swift */,
+				BC8ED676E31564563A210101 /* WebShowcaseExporter.swift */,
+				BC8ED676E31564563A210102 /* WebShowcasePage.swift */,
 				2FD09D39F2489BB395CE996A /* ScanShareService.swift */,
 				5AEE1F5D3FC4825BDA978F4C /* ScanStore.swift */,
 				FDC8350C51D04C71A425F6A0 /* FeatureStore.swift */,
@@ -676,6 +691,7 @@
 				D4D899C447E5867AD489B6B4 /* ObjectWalkCard.swift in Sources */,
 				9A542FCD8A80FC91A18D81DE /* OnDeviceTripoSR.swift in Sources */,
 				70F0C3A6F49BCD85DB76023F /* OnlineShareButton.swift in Sources */,
+				BC8ED676E31564563A210203 /* WebShowcaseExport.swift in Sources */,
 				96506DE04905D6C3933F26AA /* PhotoPrintView.swift in Sources */,
 				295D5525ADD423E84E245F93 /* PointCloudExporter.swift in Sources */,
 				18EC2ED0F1554FFD00DBF39C /* PointCloudWriter.swift in Sources */,
@@ -688,6 +704,9 @@
 				A1B2C3D4E5F60123456789A1 /* RoboticsBundle.swift in Sources */,
 				A1B2C3D4E5F60123456789A2 /* RoboticsExporter.swift in Sources */,
 				3D070268191B5FD0C09C54B1 /* RoomPlanExporter.swift in Sources */,
+				BC8ED676E31564563A210200 /* WebShowcaseBundle.swift in Sources */,
+				BC8ED676E31564563A210201 /* WebShowcaseExporter.swift in Sources */,
+				BC8ED676E31564563A210202 /* WebShowcasePage.swift in Sources */,
 				F5E1F4B69A346854F7F23658 /* RoomScanView.swift in Sources */,
 				74F3DA10CEEDBA6012D63E72 /* STLExporter.swift in Sources */,
 				12815EA379B5AEFDD3A4FB57 /* STLPreview.swift in Sources */,
@@ -752,6 +771,7 @@
 				A1B2C3D4E5F60123456789A3 /* RoboticsBundleTests.swift in Sources */,
 				A1B2C3D4E5F60123456789A4 /* RoboticsExporterTests.swift in Sources */,
 				5D8ADCB19B58786C00F451C1 /* RoomPlanExporterTests.swift in Sources */,
+				BC8ED676E31564563A210204 /* WebShowcaseBundleTests.swift in Sources */,
 				7DE70F0DC44AE8C71A244F94 /* STLExporterTests.swift in Sources */,
 				B01514D4EBE0A07F3AA5AF85 /* ScanShareServiceTests.swift in Sources */,
 				6A57E1C78638338120EDC3CD /* ScanStoreTests.swift in Sources */,

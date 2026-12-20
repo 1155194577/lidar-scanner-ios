@@ -26,9 +26,15 @@ enum RoomPlanExporter {
 
     @MainActor
     static func exportImage(scan: ScanFile) async throws -> URL {
-        let images = try await renderOrbitViews(scan.url, count: 1)
-        guard let data = images.first?.pngData() else { throw ExportError.unreadableScan }
+        let data = try await posterPNG(for: scan.url)
         return try write(data, name: scan.name, fileExtension: "png")
+    }
+
+    @MainActor
+    static func posterPNG(for source: URL) async throws -> Data {
+        let images = try await renderOrbitViews(source, count: 1)
+        guard let data = images.first?.pngData() else { throw ExportError.unreadableScan }
+        return data
     }
 
     @MainActor
