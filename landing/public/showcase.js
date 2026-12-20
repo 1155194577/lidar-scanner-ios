@@ -163,6 +163,11 @@ export async function mountShowcase(section) {
 
   function showFallback(reason) {
     stage.classList.add('is-fallback');
+    for (const btn of [orbitToggleBtn, unlockBtn]) {
+      if (!btn) continue;
+      btn.disabled = true;
+      btn.hidden = true;
+    }
     if (fallbackEl) {
       fallbackEl.hidden = false;
       fallbackEl.textContent = reason;
@@ -635,12 +640,7 @@ export async function mountShowcase(section) {
 
   for (const btn of railButtons) {
     btn.addEventListener('click', () => {
-      const idx = Number(btn.dataset.jumpBeat);
       if (orbiting) setOrbitMode(false);
-      const scrollable = Math.max(1, section.offsetHeight - window.innerHeight);
-      const top = section.getBoundingClientRect().top + window.scrollY;
-      const targetY = top + (idx / (BEATS.length - 1)) * scrollable;
-      window.scrollTo({ top: targetY, behavior: reducedMotion.matches ? 'auto' : 'smooth' });
     });
   }
 

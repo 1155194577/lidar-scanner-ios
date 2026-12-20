@@ -93,12 +93,33 @@ createScene(document.querySelector('#scan-canvas'));
 // and mobile visitors never hit a loading wall.
 const showcaseSection = document.querySelector('#showcase');
 if (showcaseSection) {
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  const railButtons = [...showcaseSection.querySelectorAll('[data-jump-beat]')];
+  const beatCount = Math.max(2, railButtons.length);
+
+  // Wire chapter rail buttons immediately so they work before Three.js loads and in WebGL fallback mode.
+  for (const btn of railButtons) {
+    btn.addEventListener('click', () => {
+      const idx = Number(btn.dataset.jumpBeat);
+      const scrollable = Math.max(1, showcaseSection.offsetHeight - window.innerHeight);
+      const top = showcaseSection.getBoundingClientRect().top + window.scrollY;
+      const targetY = top + (idx / (beatCount - 1)) * scrollable;
+      window.scrollTo({ top: targetY, behavior: reducedMotion.matches ? 'auto' : 'smooth' });
+    });
+  }
+
   let showcasePromise = null;
   const loadShowcase = () => {
     if (!showcasePromise) {
       showcasePromise = import('./showcase.js')
         .then(({ mountShowcase }) => mountShowcase(showcaseSection))
         .catch(() => {
+          const stage = showcaseSection.querySelector('.showcase-stage');
+          stage?.classList.add('is-fallback');
+          for (const btn of showcaseSection.querySelectorAll('#showcase-orbit-toggle, #showcase-unlock-btn')) {
+            btn.disabled = true;
+            btn.hidden = true;
+          }
           const fallback = showcaseSection.querySelector('#showcase-fallback');
           if (fallback) {
             fallback.hidden = false;
@@ -118,7 +139,7 @@ if (showcaseSection) {
         observer.disconnect();
         loadShowcase();
       }
-    }, { rootMargin: '400px 0px' });
+    }, { rootMargin: '120px 0px' });
     observer.observe(showcaseSection);
   }
 
