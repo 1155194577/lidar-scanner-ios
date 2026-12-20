@@ -1,0 +1,139 @@
+name: GitHub Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing v-prefixed Git tag to release
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: github-release-${{ inputs.tag || github.ref_name }}
+
+env:
+  RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+
+jobs:
+  simulator-build:
+    runs-on: macos-15
+    timeout-minutes: 20
+    outputs:
+      commit: ${{ steps.checkout.outputs.commit }}
+    steps:
+      - name: Validate release tag
+        shell: bash
+        run: |
+          if [[ "$RELEASE_TAG" != v* ]]; then
+            echo "::error::A release tag must start with v."
+            exit 1
+          fi
+          git check-ref-format "refs/tags/$RELEASE_TAG"
+
+      - uses: actions/checkout@v4
+        id: checkout
+        with:
+          ref: refs/tags/${{ env.RELEASE_TAG }}
+          persist-credentials: false
+
+      - name: Select Xcode
+        run: |
+          XCODE=$(ls -d /Applications/Xcode_*.app | grep -E 'Xcode_[0-9.]+\.app$' | sort -V | tail -n 1)
+          sudo xcode-select -s "$XCODE"
+          xcodebuild -version
+
+      - name: Build unsigned iOS Simulator app
+        run: |
+          xcodebuild build -project LidarScanner.xcodeproj -scheme LidarScanner \
+            -configuration Release -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/build" CODE_SIGNING_ALLOWED=NO
+          cd "$RUNNER_TEMP/build/Build/Products/Release-iphonesimulator"
+          test -f LidarScanner.app/Info.plist
+          zip -qry "$RUNNER_TEMP/LidarScanner-simulator.app.zip" LidarScanner.app
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: simulator
+          path: ${{ runner.temp }}/LidarScanner-simulator.app.zip
+          if-no-files-found: error
+          compression-level: 0
+
+  publish:
+    needs: simulator-build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.simulator-build.outputs.commit }}
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Check landing page
+        working-directory: landing
+        run: npm run check
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: simulator
+          path: release-assets
+
+      - name: Archive tagged source, landing page, and Brush integration
+        run: |
+          git archive --format=tar.gz --prefix=lidar-scanner-ios/ \
+            -o release-assets/lidar-scanner-ios-source.tar.gz HEAD
+          git archive --format=tar.gz --prefix=lidar-scanner-landing/ \
+            -o release-assets/lidar-scanner-landing.tar.gz HEAD LICENSE landing/public
+          git archive --format=tar.gz --prefix=brush-ios/ \
+            -o release-assets/brush-ios-source.tar.gz HEAD LICENSE rust/brush-ios \
+            rust/rrfd-ios-stub scripts/build_brush_xcframework.sh scripts/BrushRelease.xcconfig
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.RELEASE_TAG }}
+          generate_release_notes: true
+          overwrite_files: false
+          fail_on_unmatched_files: true
+          body: |
+            - **Simulator app:** unsigned app for the iOS Simulator on macOS, not installable on a physical device.
+            - **Landing page:** static site in `lidar-scanner-landing/landing/public`.
+            - **Brush:** Rust bridge sources, locked dependencies, and macOS XCFramework build scripts (not a prebuilt framework).
+          files: |
+            release-assets/LidarScanner-simulator.app.zip
+            release-assets/lidar-scanner-ios-source.tar.gz
+            release-assets/lidar-scanner-landing.tar.gz
+            release-assets/brush-ios-source.tar.gz
+
+      - uses: oras-project/setup-oras@v1
+        with:
+          version: 1.3.0
+
+      - name: Publish landing archive to GHCR
+        env:
+          GH_TOKEN: ${{ github.token }}
+        working-directory: release-assets
+        run: |
+          printf '%s' "$GH_TOKEN" | oras login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          package_tag="$RELEASE_TAG"
+          if [[ ! "$package_tag" =~ ^v[a-zA-Z0-9_.-]{0,127}$ ]]; then
+            digest=$(printf '%s' "$RELEASE_TAG" | sha256sum)
+            package_tag="tag-${digest%% *}"
+          fi
+          package="ghcr.io/${GITHUB_REPOSITORY,,}-landing:$package_tag"
+          oras push "$package" --artifact-type application/vnd.lidar-scanner.landing.v1 \
+            --annotation "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --annotation "org.opencontainers.image.version=$RELEASE_TAG" \
+            lidar-scanner-landing.tar.gz:application/gzip
+          printf 'Landing package: `oras pull %s`\n' "$package" >> "$GITHUB_STEP_SUMMARY"

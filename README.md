@@ -2,6 +2,7 @@
   <img src="LidarScanner/Assets.xcassets/AppIcon.appiconset/AppIcon.png" width="72" height="72" alt="">
 </p>
 <h1 align="center">LiDAR Scanner for iOS</h1>
+<p align="center"><strong><a href="https://lidar.johnny-co.tech">Visit the live website</a></strong></p>
 <p align="center">Scan rooms and objects with your iPhone or iPad and turn captures into 3D models, training datasets, or printable files.</p>
 <p align="center">
   <a href="project.yml"><img src="https://img.shields.io/badge/iOS-17%2B-087F8C" alt="iOS 17 or later"></a>
