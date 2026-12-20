@@ -74,6 +74,10 @@
 		9A542FCD8A80FC91A18D81DE /* OnDeviceTripoSR.swift in Sources */ = {isa = PBXBuildFile; fileRef = 79F5C61DFC6CECE4D8922C37 /* OnDeviceTripoSR.swift */; };
 		9C0CEA1A71A756E304A02CD9 /* SpaceScanCapture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 335858F4F55EE77FDA634702 /* SpaceScanCapture.swift */; };
 		A04325EBDB113FADD45FEF26 /* ObjectScanCoaching.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5BA44A95E9C07A3E97B33581 /* ObjectScanCoaching.swift */; };
+		A1B2C3D4E5F60123456789A1 /* RoboticsBundle.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60123456789B1 /* RoboticsBundle.swift */; };
+		A1B2C3D4E5F60123456789A2 /* RoboticsExporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60123456789B2 /* RoboticsExporter.swift */; };
+		A1B2C3D4E5F60123456789A3 /* RoboticsBundleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60123456789B3 /* RoboticsBundleTests.swift */; };
+		A1B2C3D4E5F60123456789A4 /* RoboticsExporterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60123456789B4 /* RoboticsExporterTests.swift */; };
 		A29981C09E058299F6F20257 /* ModelGapView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD8AD7350CCC2FCAA21E7D9F /* ModelGapView.swift */; };
 		A3534CDA02701081731A650C /* MeshHoleFiller.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3894AB7EE0EB31EF88D93FB5 /* MeshHoleFiller.swift */; };
 		A4A355290CC86666E19489E5 /* SpaceScanView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DCE0BEDB20109EB08C3FB8AC /* SpaceScanView.swift */; };
@@ -211,6 +215,10 @@
 		9798F21055C5CDEBEF097AA8 /* OpenBox.usdz */ = {isa = PBXFileReference; lastKnownFileType = file.usdz; path = OpenBox.usdz; sourceTree = "<group>"; };
 		9EEA2B6DD210C068DEE835B6 /* LidarScanner.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = LidarScanner.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		A04FFCBBFB8A8072B029985F /* TextOverlay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextOverlay.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60123456789B1 /* RoboticsBundle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoboticsBundle.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60123456789B2 /* RoboticsExporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoboticsExporter.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60123456789B3 /* RoboticsBundleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoboticsBundleTests.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60123456789B4 /* RoboticsExporterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoboticsExporterTests.swift; sourceTree = "<group>"; };
 		A3E8DCDB974B375AADE89EB2 /* ScansListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScansListView.swift; sourceTree = "<group>"; };
 		A8EF9805B35A1E3DFCA9E715 /* HouseCaptureExport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HouseCaptureExport.swift; sourceTree = "<group>"; };
 		ACDB9DCAB1D3D131871433D7 /* HouseCaptureTypes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HouseCaptureTypes.swift; sourceTree = "<group>"; };
@@ -297,6 +305,8 @@
 				46BD841DEF16DFD34CE9B909 /* PointCloudWriterTests.swift */,
 				3E4B9C6E706A7F0A1044D1D6 /* PrintServiceTests.swift */,
 				38AE3452B3C3CF5E53D947A7 /* RecordingUnzipTests.swift */,
+				A1B2C3D4E5F60123456789B3 /* RoboticsBundleTests.swift */,
+				A1B2C3D4E5F60123456789B4 /* RoboticsExporterTests.swift */,
 				0618ED2169BDDFCB5E1991E7 /* RoomPlanExporterTests.swift */,
 				E0CCBDB12A89A99D74EDFB23 /* ScanShareServiceTests.swift */,
 				87F0A168FB8895BC010B38B4 /* ScanStoreTests.swift */,
@@ -376,6 +386,8 @@
 				86C1D1E620A18A53EC63D7A0 /* PrintJobManager.swift */,
 				0948124D94F88A05132C8D1C /* PrintService.swift */,
 				4111EB8F1BB03604D4EEDF7E /* RecordingUnzip.swift */,
+				A1B2C3D4E5F60123456789B1 /* RoboticsBundle.swift */,
+				A1B2C3D4E5F60123456789B2 /* RoboticsExporter.swift */,
 				17EBD5117FE06BA1810F683B /* RoomPlanExporter.swift */,
 				2FD09D39F2489BB395CE996A /* ScanShareService.swift */,
 				5AEE1F5D3FC4825BDA978F4C /* ScanStore.swift */,
@@ -642,6 +654,8 @@
 				8D1E278A80A2CFC32F0A3705 /* PrintUploadPreview.swift in Sources */,
 				CFA1AB81F20337B7E770E09F /* PrintableMesh.swift in Sources */,
 				2EE00FB443634E1BF3C233DE /* RecordingUnzip.swift in Sources */,
+				A1B2C3D4E5F60123456789A1 /* RoboticsBundle.swift in Sources */,
+				A1B2C3D4E5F60123456789A2 /* RoboticsExporter.swift in Sources */,
 				3D070268191B5FD0C09C54B1 /* RoomPlanExporter.swift in Sources */,
 				F5E1F4B69A346854F7F23658 /* RoomScanView.swift in Sources */,
 				74F3DA10CEEDBA6012D63E72 /* STLExporter.swift in Sources */,
@@ -700,6 +714,8 @@
 				3519D1B9D9420417E986F0EF /* PointCloudWriterTests.swift in Sources */,
 				F358299C9768C7B853CFBC26 /* PrintServiceTests.swift in Sources */,
 				5185B90CF454A561314746E9 /* RecordingUnzipTests.swift in Sources */,
+				A1B2C3D4E5F60123456789A3 /* RoboticsBundleTests.swift in Sources */,
+				A1B2C3D4E5F60123456789A4 /* RoboticsExporterTests.swift in Sources */,
 				5D8ADCB19B58786C00F451C1 /* RoomPlanExporterTests.swift in Sources */,
 				7DE70F0DC44AE8C71A244F94 /* STLExporterTests.swift in Sources */,
 				B01514D4EBE0A07F3AA5AF85 /* ScanShareServiceTests.swift in Sources */,

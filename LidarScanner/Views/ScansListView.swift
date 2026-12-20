@@ -10,6 +10,7 @@ struct ScansListView: View {
         case training(ScanFile)
         case strippedRecording(ScanFile)
         case houseCapture(ScanFile)
+        case robotics(ScanFile)
 
         var title: String {
             switch self {
@@ -18,6 +19,7 @@ struct ScansListView: View {
             case .training: return "Training Data"
             case .strippedRecording: return "Recording without GPS"
             case .houseCapture: return "House-Capture Session"
+            case .robotics: return "Robotics Bundle"
             }
         }
     }
@@ -36,6 +38,7 @@ struct ScansListView: View {
     @State private var trainingData: TemporaryShareFile?
     @State private var strippedRecording: TemporaryShareFile?
     @State private var houseCaptureSession: HouseCaptureSessionFile?
+    @State private var roboticsBundle: RoboticsBundleFile?
 
     var body: some View {
         Group {
@@ -115,6 +118,9 @@ struct ScansListView: View {
         }
         .sheet(item: $houseCaptureSession) { file in
             ActivityView(items: [file.url]) { houseCaptureSession = nil }
+        }
+        .sheet(item: $roboticsBundle) { file in
+            ActivityView(items: [file.url]) { roboticsBundle = nil }
         }
         .sheet(item: $uploadedURL) { result in
             UploadedLinkSheet(url: result.url) { uploadedURL = nil }
@@ -234,6 +240,13 @@ struct ScansListView: View {
                     } label: {
                         Label("Export Point Cloud", systemImage: "point.3.connected.trianglepath.dotted")
                     }
+                    if scan.kind == .room || scan.kind == .space {
+                        Button {
+                            pendingExport = .robotics(scan)
+                        } label: {
+                            Label("Export for Robotics", systemImage: "cpu")
+                        }
+                    }
                     uploadButton(for: scan)
                     Divider()
                     Button(role: .destructive) {
@@ -309,6 +322,10 @@ struct ScansListView: View {
                 strippedRecording = TemporaryShareFile(url: output)
             case .houseCapture(let scan):
                 houseCaptureSession = try await HouseCaptureSessionFile.export(scan)
+            case .robotics(let scan):
+                let file = try await RoboticsExporter.export(scan.url)
+                try Task.checkCancellation()
+                roboticsBundle = file
             }
         } catch {
             if !Task.isCancelled {
@@ -390,6 +407,9 @@ private struct ScanDetailView: View {
     @State private var pendingCadExport: CadExport.Options?
     @State private var cadProgress = 0.0
     @State private var cadBundle: TemporaryShareFile?
+    @State private var showingRoboticsOptions = false
+    @State private var pendingRoboticsExport: RoboticsBundle.Options?
+    @State private var roboticsBundle: RoboticsBundleFile?
     @State private var showingMarketingVideo = false
     @State private var confirmingDelete = false
     @State private var error: (title: String, message: String)?
@@ -459,6 +479,16 @@ private struct ScanDetailView: View {
                     .accessibilityIdentifier("exportCADButton")
                 }
             }
+            if scan.kind == .room || scan.kind == .space {
+                Section("Robotics") {
+                    Button {
+                        showingRoboticsOptions = true
+                    } label: {
+                        Label("Export for Robotics", systemImage: "cpu")
+                    }
+                    .accessibilityIdentifier("exportRoboticsButton")
+                }
+            }
             if scan.kind != .record {
                 Section("Marketing") {
                     Button {
@@ -502,12 +532,12 @@ private struct ScanDetailView: View {
                 .accessibilityIdentifier("uploadToCloudflareButton")
             }
         }
-        .disabled(pendingPlanExport != nil || pendingTrainingExport || pendingUpload || pendingStrip || pendingHouseCaptureExport || pendingCadExport != nil)
+        .disabled(pendingPlanExport != nil || pendingTrainingExport || pendingUpload || pendingStrip || pendingHouseCaptureExport || pendingCadExport != nil || pendingRoboticsExport != nil)
         .navigationTitle(scan.name)
         .navigationBarTitleDisplayMode(.inline)
         .overlay {
-            if pendingPlanExport != nil || pendingTrainingExport || pendingStrip || pendingHouseCaptureExport {
-                ProgressView("Preparing\u{2026}")
+            if pendingPlanExport != nil || pendingTrainingExport || pendingStrip || pendingHouseCaptureExport || pendingRoboticsExport != nil {
+                ProgressView(pendingRoboticsExport != nil ? "Preparing Robotics Bundle\u{2026}" : "Preparing\u{2026}")
                     .padding()
                     .background(.regularMaterial)
                     .clipShape(RoundedRectangle(cornerRadius: 12))
@@ -624,6 +654,19 @@ private struct ScanDetailView: View {
                 }
             }
         }
+        .task(id: pendingRoboticsExport) {
+            guard let options = pendingRoboticsExport else { return }
+            defer { pendingRoboticsExport = nil }
+            do {
+                let file = try await RoboticsExporter.export(scan.url, options: options)
+                try Task.checkCancellation()
+                roboticsBundle = file
+            } catch {
+                if !Task.isCancelled {
+                    self.error = ("Couldn't export robotics bundle", error.localizedDescription)
+                }
+            }
+        }
         .task(id: pendingUpload) {
             guard pendingUpload else { return }
             defer { if !Task.isCancelled { pendingUpload = false } }
@@ -672,6 +715,14 @@ private struct ScanDetailView: View {
         .sheet(item: $cadBundle) { file in
             ActivityView(items: [file.url]) { cadBundle = nil }
         }
+        .sheet(isPresented: $showingRoboticsOptions) {
+            RoboticsExportOptionsSheet { options in
+                pendingRoboticsExport = options
+            }
+        }
+        .sheet(item: $roboticsBundle) { file in
+            ActivityView(items: [file.url]) { roboticsBundle = nil }
+        }
         .sheet(isPresented: $showingMarketingVideo) {
             MarketingVideoView(scan: scan)
         }
@@ -685,8 +736,7 @@ private struct ScanDetailView: View {
                 } label: {
                     Label("Delete", systemImage: "trash")
                 }
-                .disabled(pendingPlanExport != nil || pendingTrainingExport || pendingUpload || pendingStrip || pendingCadExport != nil)
-                .disabled(pendingPlanExport != nil || pendingTrainingExport || pendingHouseCaptureExport || pendingUpload)
+                .disabled(pendingPlanExport != nil || pendingTrainingExport || pendingUpload || pendingStrip || pendingHouseCaptureExport || pendingCadExport != nil || pendingRoboticsExport != nil)
                 .accessibilityIdentifier("deleteScanButton")
             }
         }
@@ -764,6 +814,51 @@ private struct CadExportOptionsSheet: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Export") {
                         onExport(options)
+                        dismiss()
+                    }
+                }
+            }
+        }
+        .presentationDetents([.medium])
+    }
+}
+
+private struct RoboticsExportOptionsSheet: View {
+    let onExport: (RoboticsBundle.Options) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var resolutionCM = 5
+    @State private var profile: RoboticsBundle.RobotProfile = .standard
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("2D Occupancy Map (ROS 2 / Nav2)") {
+                    Picker("Grid resolution", selection: $resolutionCM) {
+                        ForEach([2, 5, 10], id: \.self) { size in
+                            Text("\(size) cm").tag(size)
+                        }
+                    }
+                    Picker("Obstacle height slice", selection: $profile) {
+                        ForEach(RoboticsBundle.RobotProfile.allCases, id: \.self) { item in
+                            Text(item.title).tag(item)
+                        }
+                    }
+                } footer: {
+                    Text("Exports a ZIP with a Nav2 2D map (map.pgm + map.yaml) and a Z-up, floor-leveled 3D simulation scene (scene.xml for MuJoCo, room.urdf for Isaac Sim / ROS, and room_collision.stl).")
+                }
+            }
+            .navigationTitle("Export for Robotics")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Export") {
+                        onExport(RoboticsBundle.Options(
+                            resolutionMeters: Double(resolutionCM) / 100.0,
+                            profile: profile
+                        ))
                         dismiss()
                     }
                 }
