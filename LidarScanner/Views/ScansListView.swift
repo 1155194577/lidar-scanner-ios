@@ -479,16 +479,6 @@ private struct ScanDetailView: View {
                     .accessibilityIdentifier("exportCADButton")
                 }
             }
-            if scan.kind == .room || scan.kind == .space {
-                Section("Robotics") {
-                    Button {
-                        showingRoboticsOptions = true
-                    } label: {
-                        Label("Export for Robotics", systemImage: "cpu")
-                    }
-                    .accessibilityIdentifier("exportRoboticsButton")
-                }
-            }
             if scan.kind != .record {
                 Section("Marketing") {
                     Button {
@@ -521,6 +511,16 @@ private struct ScanDetailView: View {
                         }
                         .accessibilityIdentifier("shareGCode")
                     }
+                }
+            }
+            if scan.kind == .room || scan.kind == .space {
+                Section("Robotics") {
+                    Button {
+                        showingRoboticsOptions = true
+                    } label: {
+                        Label("Export for Robotics", systemImage: "cpu")
+                    }
+                    .accessibilityIdentifier("exportRoboticsButton")
                 }
             }
             Section("Cloudflare") {
