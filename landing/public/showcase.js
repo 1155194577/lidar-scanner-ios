@@ -452,6 +452,9 @@ export async function mountShowcase(section) {
 
   function setOrbitMode(enabled) {
     if (orbiting === enabled) return;
+    const activeEl = document.activeElement;
+    const focusInBeatsOrRail = Boolean(activeEl && (beatsEl?.contains(activeEl) || railEl?.contains(activeEl)));
+    const focusInDock = Boolean(activeEl && dockEl?.contains(activeEl));
     orbiting = enabled;
     controls.enabled = enabled;
     stage.classList.toggle('is-orbiting', enabled);
@@ -459,6 +462,8 @@ export async function mountShowcase(section) {
     if (dockEl) dockEl.inert = !enabled;
     if (railEl) railEl.inert = enabled;
     if (beatsEl) beatsEl.inert = enabled;
+    if (enabled && focusInBeatsOrRail) (lightButtons[0] || exitBtn || orbitToggleBtn)?.focus();
+    if (!enabled && focusInDock) orbitToggleBtn?.focus();
     if (orbitToggleBtn) {
       orbitToggleBtn.textContent = enabled ? 'Exit orbit ×' : 'Explore 3D ↗';
       orbitToggleBtn.setAttribute('aria-pressed', String(enabled));
