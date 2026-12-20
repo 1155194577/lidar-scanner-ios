@@ -42,7 +42,7 @@ enum TrainingExport {
         let files = FileManager.default
         let work = files.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         defer { try? files.removeItem(at: work) }
-        try RecordingUnzip.extract(zip, to: work)
+        try RecordingUnzip.extract(zip, to: work, shouldExtract: isTrainingEntry)
 
         // A recording is zipped from its working directory, so the bundle may sit one level down.
         let bundle = try bundleRoot(in: work)
@@ -259,6 +259,17 @@ enum TrainingExport {
     }
 
     // MARK: - Streaming
+
+    private static func isTrainingEntry(_ name: String) -> Bool {
+        let parts = name.split(separator: "/").filter { $0 != "." }
+        guard let filename = parts.last else { return false }
+        if parts.count <= 2, filename == "metadata.jsonl" || filename == RecordingBundleWriter.summaryFilename {
+            return true
+        }
+        return (2...3).contains(parts.count)
+            && parts[parts.count - 2] == RecordingBundleWriter.framesFilename
+            && filename.hasSuffix(".jpg")
+    }
 
     /// The extracted bundle root: the directory itself, or its single top-level folder when the
     /// ZIP was made from the recording's working directory.
