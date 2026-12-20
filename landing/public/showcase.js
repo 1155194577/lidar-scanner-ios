@@ -149,6 +149,9 @@ export async function mountShowcase(section) {
   const sunValueEl = section.querySelector('#showcase-sun-value');
   const sunControlWrap = section.querySelector('.dock-sun');
   const meshToggleBtn = section.querySelector('#showcase-mesh-toggle');
+  const dockEl = section.querySelector('.showcase-dock');
+  const railEl = section.querySelector('.showcase-rail');
+  const beatsEl = section.querySelector('.showcase-beats');
   const railButtons = [...section.querySelectorAll('[data-jump-beat]')];
   const beatCards = [...section.querySelectorAll('[data-beat]')];
   const lightButtons = [...section.querySelectorAll('[data-light-preset]')];
@@ -448,6 +451,9 @@ export async function mountShowcase(section) {
     controls.enabled = enabled;
     stage.classList.toggle('is-orbiting', enabled);
     section.classList.toggle('is-orbiting', enabled);
+    if (dockEl) dockEl.inert = !enabled;
+    if (railEl) railEl.inert = enabled;
+    if (beatsEl) beatsEl.inert = enabled;
     if (orbitToggleBtn) {
       orbitToggleBtn.textContent = enabled ? 'Exit orbit ×' : 'Explore 3D ↗';
       orbitToggleBtn.setAttribute('aria-pressed', String(enabled));
