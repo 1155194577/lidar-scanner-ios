@@ -213,7 +213,7 @@ final class RoomScanController: NSObject, ObservableObject, @preconcurrency Room
         guard let capturedRoom else { return }
         do {
             try capturedRoom.export(to: url, exportOptions: .parametric)
-            try? WebShowcaseExporter.saveAnnotations(for: capturedRoom, beside: url)
+            try? WebShowcaseExporter.saveAnnotations(for: capturedRoom, in: url)
             saveError = nil
             phase = .saved(url)
         } catch {

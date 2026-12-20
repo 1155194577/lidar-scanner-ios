@@ -222,12 +222,6 @@ final class ScanStore: ObservableObject {
                 try? fileManager.removeItem(at: colour)
             }
         }
-        if scan.kind == .room {
-            let annotations = WebShowcaseExporter.annotationsURL(for: scan.url)
-            if fileManager.fileExists(atPath: annotations.path) {
-                try fileManager.removeItem(at: annotations)
-            }
-        }
         try fileManager.removeItem(at: scan.url)
     }
 

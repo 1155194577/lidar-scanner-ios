@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import RoomPlan
 import simd
@@ -15,11 +16,9 @@ final class WebShowcaseArchive: Identifiable, Sendable {
 }
 
 enum WebShowcaseExporter {
-    static func annotationsURL(for model: URL) -> URL {
-        model.deletingPathExtension().appendingPathExtension("webshowcase.json")
-    }
+    private static let annotationsAttribute = "com.lidarscanner.webshowcase.annotations"
 
-    static func saveAnnotations(for room: CapturedRoom, beside model: URL) throws {
+    static func saveAnnotations(for room: CapturedRoom, in model: URL) throws {
         typealias Annotation = WebShowcaseBundle.Annotation
         func surfaces(_ items: [CapturedRoom.Surface], _ kind: Annotation.Kind) -> [Annotation] {
             items.map {
@@ -33,8 +32,26 @@ enum WebShowcaseExporter {
             let p = $0.transform.columns.3
             return Annotation(kind: .object, center: SIMD3(p.x, p.y, p.z), size: $0.dimensions)
         }
-        try JSONEncoder().encode((annotations + objects).filter(\.isValid))
-            .write(to: annotationsURL(for: model), options: .atomic)
+        try saveAnnotations((annotations + objects).filter(\.isValid), in: model)
+    }
+
+    static func saveAnnotations(_ annotations: [WebShowcaseBundle.Annotation], in model: URL) throws {
+        let data = try JSONEncoder().encode(annotations)
+        let result = data.withUnsafeBytes {
+            setxattr(model.path, annotationsAttribute, $0.baseAddress, $0.count, 0, 0)
+        }
+        if result != 0 { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+    }
+
+    static func annotations(in model: URL) -> [WebShowcaseBundle.Annotation] {
+        let size = getxattr(model.path, annotationsAttribute, nil, 0, 0, 0)
+        guard size > 0 else { return [] }
+        var data = Data(count: size)
+        let count = data.withUnsafeMutableBytes {
+            getxattr(model.path, annotationsAttribute, $0.baseAddress, $0.count, 0, 0)
+        }
+        guard count == size else { return [] }
+        return (try? JSONDecoder().decode([WebShowcaseBundle.Annotation].self, from: data)) ?? []
     }
 
     @MainActor
@@ -71,8 +88,7 @@ enum WebShowcaseExporter {
             indices.append(contentsOf: part.indices.lazy.map { $0 + offset })
         }
 
-        let annotations = (try? Data(contentsOf: annotationsURL(for: source)))
-            .flatMap { try? JSONDecoder().decode([WebShowcaseBundle.Annotation].self, from: $0) } ?? []
+        let annotations = annotations(in: source)
         let name = source.deletingPathExtension().lastPathComponent
         let files = FileManager.default
         let work = files.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)

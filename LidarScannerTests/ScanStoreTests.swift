@@ -75,16 +75,23 @@ final class ScanStoreTests: XCTestCase {
         XCTAssertTrue(store.scans.isEmpty)
     }
 
-    func testDeletingRoomScanRemovesShowcaseAnnotations() throws {
+    func testShowcaseAnnotationsFollowRoomScanThroughRenameAndDeletion() throws {
         let store = ScanStore(directory: directory)
         store.seedSamples()
         let room = try XCTUnwrap(store.scans(of: .room).first)
-        let sidecar = WebShowcaseExporter.annotationsURL(for: room.url)
-        try Data("[]".utf8).write(to: sidecar)
+        let annotation = WebShowcaseBundle.Annotation(kind: .wall, center: .zero, size: SIMD3(4, 3, 0))
+        try WebShowcaseExporter.saveAnnotations([annotation], in: room.url)
+        let renamed = directory.appendingPathComponent("Room Renamed.usdz")
+        try FileManager.default.moveItem(at: room.url, to: renamed)
         store.reload()
         XCTAssertEqual(store.scans(of: .room).count, 1)
-        try store.delete(room)
-        XCTAssertFalse(FileManager.default.fileExists(atPath: sidecar.path))
+        let renamedScan = try XCTUnwrap(store.scans(of: .room).first)
+        XCTAssertEqual(renamedScan.url, renamed)
+        XCTAssertEqual(WebShowcaseExporter.annotations(in: renamedScan.url), [annotation])
+        try store.delete(renamedScan)
+        XCTAssertEqual(WebShowcaseExporter.annotations(in: renamed), [])
+        XCTAssertFalse(try FileManager.default.contentsOfDirectory(atPath: directory.path)
+            .contains { $0.hasPrefix("Room ") })
     }
 
     func testSplatStorageSkipsUnrelatedPLYsAndDeletesOnlyTheSplat() throws {
