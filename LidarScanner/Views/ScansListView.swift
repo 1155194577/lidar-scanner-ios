@@ -7,7 +7,7 @@ struct ScansListView: View {
         case stl(ScanFile)
         case filledSTL(ScanFile)
         case pointCloud(ScanFile, PointCloudFormat)
-        case training(ScanFile)
+        case training(ScanFile, TrainingShareFormat)
         case strippedRecording(ScanFile)
         case houseCapture(ScanFile)
         case robotics(ScanFile)
@@ -16,7 +16,7 @@ struct ScansListView: View {
             switch self {
             case .stl, .filledSTL: return "STL"
             case .pointCloud(_, let format): return format.title
-            case .training: return "Training Data"
+            case .training(_, let format): return format.rawValue
             case .strippedRecording: return "Recording without GPS"
             case .houseCapture: return "House-Capture Session"
             case .robotics: return "Robotics Bundle"
@@ -185,9 +185,14 @@ struct ScansListView: View {
                     }
                     if featureStore.isEnabled(.trainingExport) {
                         Button {
-                            pendingExport = .training(scan)
+                            pendingExport = .training(scan, .nerfstudio)
                         } label: {
                             Label("Export for Training", systemImage: "square.and.arrow.down")
+                        }
+                        Button {
+                            pendingExport = .training(scan, .unsplat)
+                        } label: {
+                            Label("Export for Unsplat", systemImage: "square.and.arrow.down")
                         }
                         Button {
                             pendingExport = .houseCapture(scan)
@@ -359,12 +364,8 @@ struct ScansListView: View {
                 let file = try await PointCloudExporter.export(scan.url, format: format)
                 try Task.checkCancellation()
                 pointCloudFile = file
-            case .training(let scan):
-                let directory = FileManager.default.temporaryDirectory
-                    .appendingPathComponent(UUID().uuidString, isDirectory: true)
-                let result = try await TrainingExport.nerfstudio(fromRecording: scan.url, to: directory)
-                try Task.checkCancellation()
-                trainingData = TemporaryShareFile(url: result.output)
+            case .training(let scan, let format):
+                trainingData = try await format.export(scan.url)
             case .strippedRecording(let scan):
                 let source = scan.url
                 let output = FileManager.default.temporaryDirectory
@@ -451,7 +452,7 @@ private struct ScanDetailView: View {
     @State private var uploadedURL: UploadResult?
     @State private var shareURL: URL?
     @State private var showingPlanShare = false
-    @State private var pendingTrainingExport = false
+    @State private var pendingTrainingExport: TrainingShareFormat?
     @State private var showingSplatTraining = false
     @State private var showingSplatShare = false
     @State private var trainingData: TemporaryShareFile?
@@ -489,9 +490,14 @@ private struct ScanDetailView: View {
                     }
                     if featureStore.isEnabled(.trainingExport) {
                         Button {
-                            pendingTrainingExport = true
+                            pendingTrainingExport = .nerfstudio
                         } label: {
                             Label("Export for Training", systemImage: "square.and.arrow.down")
+                        }
+                        Button {
+                            pendingTrainingExport = .unsplat
+                        } label: {
+                            Label("Export for Unsplat", systemImage: "square.and.arrow.down")
                         }
                     }
                     if featureStore.isEnabled(.trainingExport) {
@@ -612,12 +618,12 @@ private struct ScanDetailView: View {
                 }
             }
         }
-        .disabled(pendingPlanExport != nil || pendingTrainingExport || pendingUpload || pendingStrip || pendingHouseCaptureExport || pendingCadExport != nil || pendingRoboticsExport != nil)
+        .disabled(pendingPlanExport != nil || pendingTrainingExport != nil || pendingUpload || pendingStrip || pendingHouseCaptureExport || pendingCadExport != nil || pendingRoboticsExport != nil)
         .navigationTitle(scan.name)
         .webShowcaseExport($webShowcaseSource)
         .navigationBarTitleDisplayMode(.inline)
         .overlay {
-            if pendingPlanExport != nil || pendingTrainingExport || pendingStrip || pendingHouseCaptureExport || pendingRoboticsExport != nil {
+            if pendingPlanExport != nil || pendingTrainingExport != nil || pendingStrip || pendingHouseCaptureExport || pendingRoboticsExport != nil {
                 ProgressView(pendingRoboticsExport != nil ? "Preparing Robotics Bundle\u{2026}" : "Preparing\u{2026}")
                     .padding()
                     .background(.regularMaterial)
@@ -666,17 +672,14 @@ private struct ScanDetailView: View {
             }
         }
         .task(id: pendingTrainingExport) {
-            guard pendingTrainingExport else { return }
-            defer { pendingTrainingExport = false }
+            guard let format = pendingTrainingExport else { return }
+            defer { pendingTrainingExport = nil }
             do {
-                let directory = FileManager.default.temporaryDirectory
-                    .appendingPathComponent(UUID().uuidString, isDirectory: true)
-                let result = try await TrainingExport.nerfstudio(fromRecording: scan.url, to: directory)
-                try Task.checkCancellation()
-                trainingData = TemporaryShareFile(url: result.output)
+                trainingData = try await format.export(scan.url)
             } catch {
                 if !Task.isCancelled {
-                    self.error = ("Couldn't export training data", error.localizedDescription)
+                    let name = format == .nerfstudio ? "training data" : format.rawValue
+                    self.error = ("Couldn't export \(name)", error.localizedDescription)
                 }
             }
         }
@@ -823,7 +826,7 @@ private struct ScanDetailView: View {
                 } label: {
                     Label("Delete", systemImage: "trash")
                 }
-                .disabled(pendingPlanExport != nil || pendingTrainingExport || pendingHouseCaptureExport || pendingUpload || pendingStrip || pendingCadExport != nil || pendingRoboticsExport != nil)
+                .disabled(pendingPlanExport != nil || pendingTrainingExport != nil || pendingHouseCaptureExport || pendingUpload || pendingStrip || pendingCadExport != nil || pendingRoboticsExport != nil)
                 .accessibilityIdentifier("deleteScanButton")
             }
         }
@@ -956,18 +959,43 @@ private struct RoboticsExportOptionsSheet: View {
     }
 }
 
+private enum TrainingShareFormat: String {
+    case nerfstudio = "Training Data"
+    case unsplat = "Unsplat Reference"
+
+    func export(_ recording: URL) async throws -> TemporaryShareFile {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let file: TemporaryShareFile
+        switch self {
+        case .nerfstudio:
+            file = TemporaryShareFile(url: directory)
+            try await TrainingExport.nerfstudio(fromRecording: recording, to: directory)
+        case .unsplat:
+            let archive = directory.appendingPathComponent(UnsplatExport.fileName)
+            file = TemporaryShareFile(url: archive, cleanupURL: directory)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            try await UnsplatExport.archive(fromRecording: recording, to: archive)
+        }
+        try Task.checkCancellation()
+        return file
+    }
+}
+
 /// A finished export in a temporary directory, cleaned up when the share sheet closes.
 private final class TemporaryShareFile: Identifiable {
     let url: URL
+    private let cleanupURL: URL
 
     var id: URL { url }
 
-    init(url: URL) {
+    init(url: URL, cleanupURL: URL? = nil) {
         self.url = url
+        self.cleanupURL = cleanupURL ?? url
     }
 
     deinit {
-        try? FileManager.default.removeItem(at: url)
+        try? FileManager.default.removeItem(at: cleanupURL)
     }
 }
 
