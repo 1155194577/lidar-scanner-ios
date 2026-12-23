@@ -22,6 +22,8 @@
 		21F4A8308840E52E4D65906E /* E57PointCloudWriter.swift in Sources */ = {isa = PBXBuildFile; fileRef = EC783B10DA19FCE0D56C0928 /* E57PointCloudWriter.swift */; };
 		22EBEB1AE3111EBAD2830B46 /* TrainingExport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 91976982D5D26FC26E684409 /* TrainingExport.swift */; };
 		2937990A031466876D279454 /* TrainingPose.swift in Sources */ = {isa = PBXBuildFile; fileRef = 35C3489665F30DE829E5C1EE /* TrainingPose.swift */; };
+		D802C41A86474B54B0489D66 /* UnsplatExport.swift in Sources */ = {isa = PBXBuildFile; fileRef = D802C41A86474B54B0489D67 /* UnsplatExport.swift */; };
+		D802C41A86474B54B0489D68 /* UnsplatExportTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D802C41A86474B54B0489D69 /* UnsplatExportTests.swift */; };
 		295D5525ADD423E84E245F93 /* PointCloudExporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = F66537B2555DC7C24F97842A /* PointCloudExporter.swift */; };
 		2C2970A3478BF16445404766 /* KeychainStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4ADE67AD7F6A66051B9B8B61 /* KeychainStore.swift */; };
 		2D785FF7AB729514C260F05A /* ObjectScanCoachingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 745B90CA011A00DEC61B996E /* ObjectScanCoachingTests.swift */; };
@@ -235,6 +237,8 @@
 		86C1D1E620A18A53EC63D7A0 /* PrintJobManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrintJobManager.swift; sourceTree = "<group>"; };
 		87F0A168FB8895BC010B38B4 /* ScanStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScanStoreTests.swift; sourceTree = "<group>"; };
 		91976982D5D26FC26E684409 /* TrainingExport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrainingExport.swift; sourceTree = "<group>"; };
+		D802C41A86474B54B0489D67 /* UnsplatExport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnsplatExport.swift; sourceTree = "<group>"; };
+		D802C41A86474B54B0489D69 /* UnsplatExportTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnsplatExportTests.swift; sourceTree = "<group>"; };
 		92C65E9986D6B42D942EC87F /* CameraTemplate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraTemplate.swift; sourceTree = "<group>"; };
 		943C6B93CDBEF4C325CA7E88 /* LidarScannerApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LidarScannerApp.swift; sourceTree = "<group>"; };
 		961BD3212A8233D511603657 /* OnDeviceMeshTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnDeviceMeshTests.swift; sourceTree = "<group>"; };
@@ -349,6 +353,7 @@
 				553B4D859C929A7BFD369951 /* TextOverlayTests.swift */,
 				07AF5A54DB357DB60ACB0561 /* TrainingExportTests.swift */,
 				CB512C0071DC033E2A53D06E /* TrainingPoseTests.swift */,
+				D802C41A86474B54B0489D69 /* UnsplatExportTests.swift */,
 				F2AE1191E75041B56D991DCA /* VideoRendererTests.swift */,
 				816C2890F509B8B17051193A /* WalkGuidanceTests.swift */,
 			);
@@ -441,6 +446,7 @@
 				B758C4696E00787E91415462 /* STLExporter.swift */,
 				91976982D5D26FC26E684409 /* TrainingExport.swift */,
 				35C3489665F30DE829E5C1EE /* TrainingPose.swift */,
+				D802C41A86474B54B0489D67 /* UnsplatExport.swift */,
 				24C7425690DCA262DC415A51 /* MarketingVideo */,
 			);
 			path = Model;
@@ -730,6 +736,7 @@
 				547433363263D805D2903B37 /* TextOverlay.swift in Sources */,
 				22EBEB1AE3111EBAD2830B46 /* TrainingExport.swift in Sources */,
 				2937990A031466876D279454 /* TrainingPose.swift in Sources */,
+				D802C41A86474B54B0489D66 /* UnsplatExport.swift in Sources */,
 				444D3AF48F42E75D499C8C3A /* VideoRenderer.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -783,6 +790,7 @@
 				8C888884E4E9BD5B23965E1E /* TextOverlayTests.swift in Sources */,
 				51E2C4E210155AF3457F55E1 /* TrainingExportTests.swift in Sources */,
 				BDE9C8F4C77428EB97D96C9B /* TrainingPoseTests.swift in Sources */,
+				D802C41A86474B54B0489D68 /* UnsplatExportTests.swift in Sources */,
 				E986B226DF716D382BA033ED /* VideoRendererTests.swift in Sources */,
 				1376F963915D8CBB8EB86B47 /* WalkGuidanceTests.swift in Sources */,
 			);
